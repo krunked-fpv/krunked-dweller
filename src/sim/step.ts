@@ -616,6 +616,8 @@ export function hydrateFromSaveSlot(state: SimState, save: SaveSlotData): void {
   state.projectiles = [];
   state.matchstick.active = false;
   state.matchstick.flying = false;
+  state.toastText = '';
+  state.toastTicks = 0;
 
   const targetRoomId = save.roomId || START_ROOM_ID;
   state.roomId = targetRoomId;

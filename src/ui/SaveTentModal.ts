@@ -434,9 +434,16 @@ export class SaveTentModal {
       return wrap;
     }
 
+    const discountRate = Math.min(0.25, state.progression.scroungePartsCollected * 0.05);
     for (const item of SHOP_ITEMS) {
       const bought = state.progression.shopPurchases[item.id] ?? 0;
-      const soldOut = bought >= item.maxPurchases;
+      const alreadyOwned =
+        (item.kind === 'trinket' && Boolean(item.trinketId) && (state.player.ownedTrinkets[item.trinketId!] ?? 0) > 0) ||
+        (item.kind === 'map_markers' && state.progression.mapMarkersOwned) ||
+        (item.kind === 'crown_hat' && state.player.wearingCrownHat);
+      const effectiveBought = alreadyOwned ? Math.max(bought, item.maxPurchases) : bought;
+      const soldOut = effectiveBought >= item.maxPurchases;
+      const effectivePrice = Math.max(1, Math.round(item.price * (1 - discountRate)));
 
       const row = document.createElement('div');
       row.style.display = 'flex';
@@ -450,14 +457,14 @@ export class SaveTentModal {
 
       const info = document.createElement('div');
       info.innerHTML = `
-        <div style="font-weight:700;color:#f8e6bf;">${item.name} <span style="font-weight:400;font-size:11px;color:#bda98b;">(${bought}/${item.maxPurchases})</span></div>
+        <div style="font-weight:700;color:#f8e6bf;">${item.name} <span style="font-weight:400;font-size:11px;color:#bda98b;">(${effectiveBought}/${item.maxPurchases})</span></div>
         <div style="font-size:12px;color:#cfc0a6;">${item.description}</div>
       `;
 
       const buy = document.createElement('button');
       buy.className = `kd-btn kd-btn-sm ${!soldOut ? 'kd-btn-primary' : ''}`;
-      buy.textContent = soldOut ? 'SOLD OUT' : `BUY ✦ ${item.price}`;
-      buy.disabled = soldOut || state.player.sparks < item.price;
+      buy.textContent = soldOut ? (alreadyOwned ? 'OWNED' : 'SOLD OUT') : `BUY ✦ ${effectivePrice}`;
+      buy.disabled = soldOut || state.player.sparks < effectivePrice;
       buy.onclick = () => this.cb.onBuyShopItem(item.id);
 
       row.append(info, buy);

@@ -538,7 +538,7 @@ export class MenuViews {
 
     const saveQuitBtn = document.createElement('button');
     saveQuitBtn.className = 'kd-btn';
-    saveQuitBtn.textContent = 'SAVE & RETURN TO TITLE';
+    saveQuitBtn.textContent = state.modeState.mode === 'CAMPAIGN' ? 'SAVE & RETURN TO TITLE' : 'RETURN TO TITLE';
     saveQuitBtn.onclick = () => this.cb.onSaveAndQuit();
 
     btnRow.append(mapBtn, saveQuitBtn);

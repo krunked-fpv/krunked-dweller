@@ -405,6 +405,26 @@ export class WebGL2Renderer {
     const aspect = this.fbWidth / Math.max(1, this.fbHeight);
     this.viewH = PHYSICS.CAMERA_H / zoom;
     this.viewW = this.viewH * aspect;
+
+    // On viewports narrower than 16:9, adapt horizontal framing so Cinder never clips at room edges
+    if (room && this.viewW < PHYSICS.CAMERA_W / zoom - 8) {
+      const roomW = room.cols * PHYSICS.TILE_SIZE;
+      const px = lerp(prevSnapshot.playerX, state.player.x, alpha);
+      const margin = Math.min(this.viewW * 0.32, 360);
+      const leftEdge = camX - this.viewW * 0.5;
+      const rightEdge = camX + this.viewW * 0.5;
+      if (px < leftEdge + margin) {
+        camX = px - margin + this.viewW * 0.5;
+      } else if (px > rightEdge - margin) {
+        camX = px + margin - this.viewW * 0.5;
+      }
+      if (roomW > this.viewW) {
+        camX = Math.max(this.viewW * 0.5, Math.min(roomW - this.viewW * 0.5, camX));
+      } else {
+        camX = roomW * 0.5;
+      }
+    }
+
     // Locked contract (#8): state.cameraX / cameraY are viewport CENTER in world pixels
     this.viewLeft = camX - this.viewW * 0.5;
     this.viewTop = camY - this.viewH * 0.5;

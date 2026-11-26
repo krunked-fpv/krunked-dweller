@@ -493,10 +493,13 @@ export class MenuViews {
 
     const room = getRoom(state.roomId);
     const biome = getBiome(state.biomeId);
+    const bName = biome?.name ?? state.biomeId;
+    const rName = room?.name ?? state.roomId;
+    const locLabel = rName.toLowerCase().startsWith(bName.toLowerCase()) ? rName : `${bName} — ${rName}`;
     const info = document.createElement('div');
     info.style.fontSize = '13px';
     info.style.color = '#cbb99b';
-    info.textContent = `Current Location: ${biome?.name ?? state.biomeId} — ${room?.name ?? state.roomId} · 🪶 ${state.progression.goldenFeathers}/7 · Bosses ${state.progression.defeatedBosses.length}/13`;
+    info.textContent = `Current Location: ${locLabel} · 🪶 ${state.progression.goldenFeathers}/7 · Bosses ${state.progression.defeatedBosses.length}/13`;
     wrap.appendChild(info);
 
     // Live Difficulty Switch
@@ -703,7 +706,7 @@ export class MenuViews {
         const cur = document.createElement('span');
         cur.style.fontSize = '12px';
         cur.style.color = '#f0dbb2';
-        cur.textContent = codes.map(formatKeyCode).join(' / ');
+        cur.textContent = Array.from(new Set(codes.map(formatKeyCode))).join(' / ');
 
         const btn = document.createElement('button');
         btn.className = `kd-btn kd-btn-sm ${this.capturingAction === action ? 'kd-btn-primary' : ''}`;

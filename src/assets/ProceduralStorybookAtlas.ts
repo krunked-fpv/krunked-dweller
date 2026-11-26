@@ -326,69 +326,76 @@ export class StorybookAtlas {
       case 'tile_solid_3': {
         const variant = Number(key.slice(-1));
         const rand = makeSeededRand(101 + variant * 997);
-        // Base gouache stone (light-neutral so biome tint multiplies vividly!)
-        const bg = c.createLinearGradient(0, 0, 0, 192);
-        bg.addColorStop(0, '#c6bfb4');
-        bg.addColorStop(0.55, '#a49e95');
-        bg.addColorStop(1, '#7a7570');
+        // Seamless organic gouache stone fill (no rigid square border or repeating hatch grid)
+        const bg = c.createLinearGradient(0, 0, 192, 192);
+        bg.addColorStop(0, '#afa89e');
+        bg.addColorStop(0.5, '#969088');
+        bg.addColorStop(1, '#7c7670');
         c.fillStyle = bg;
         c.fillRect(0, 0, 192, 192);
 
-        // Layered ashlar stone courses with organic inked edges
-        const rows = [0, 62, 128, 192];
-        for (let r = 0; r < rows.length - 1; r++) {
-          const y0 = rows[r];
-          const rh = rows[r + 1] - y0;
-          const splits = r % 2 === 0 ? [0, 96 + (variant - 1.5) * 10, 192] : [0, 56 + variant * 8, 144, 192];
-          for (let s = 0; s < splits.length - 1; s++) {
-            const x0 = splits[s];
-            const rw = splits[s + 1] - x0;
-            const shade = 0.84 + rand() * 0.24;
-            const v = Math.round(175 * shade);
-            c.fillStyle = `rgb(${v}, ${Math.round(v * 0.96)}, ${Math.round(v * 0.92)})`;
+        // Soft painterly watercolor mottling patches that flow across tile seams
+        for (let i = 0; i < 14; i++) {
+          const px = rand() * 192;
+          const py = rand() * 192;
+          const rx = 22 + rand() * 42;
+          const ry = 16 + rand() * 34;
+          const light = rand() > 0.45;
+          c.fillStyle = light ? 'rgba(225, 220, 206, 0.14)' : 'rgba(26, 22, 34, 0.16)';
+          c.beginPath();
+          c.ellipse(px, py, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
+          c.fill();
+        }
+
+        // Irregular hand-painted storybook stone courses with soft mortar (never rigid cells)
+        const courses = [
+          { y: 4, h: 58, offs: variant * 28 },
+          { y: 66, h: 60, offs: 44 + variant * 22 },
+          { y: 130, h: 58, offs: 18 + variant * 34 },
+        ];
+        for (let r = 0; r < courses.length; r++) {
+          const { y, h, offs } = courses[r];
+          const w1 = 84 + ((variant * 19 + r * 27) % 34);
+          const blocks = [
+            { x: -16 + (offs % 32), w: w1 },
+            { x: -16 + (offs % 32) + w1 + 5, w: 192 - w1 + 24 },
+          ];
+          for (const b of blocks) {
+            const tone = 152 + Math.round((rand() - 0.5) * 34);
+            c.fillStyle = `rgba(${tone}, ${Math.round(tone * 0.97)}, ${Math.round(tone * 0.93)}, 0.58)`;
             c.beginPath();
-            c.roundRect(x0 + 3, y0 + 3, rw - 6, rh - 6, 8);
+            c.roundRect(b.x, y, b.w, h, 14);
             c.fill();
 
-            // Upper painterly rim highlight
-            c.fillStyle = 'rgba(255, 250, 238, 0.24)';
-            c.fillRect(x0 + 7, y0 + 6, rw - 14, 7);
+            // Soft moonlit top lip inside stone
+            c.fillStyle = 'rgba(248, 242, 226, 0.15)';
+            c.beginPath();
+            c.roundRect(b.x + 6, y + 4, Math.max(8, b.w - 12), 8, 4);
+            c.fill();
 
-            // Cross-hatch storybook ink shading on lower right
-            c.strokeStyle = 'rgba(18, 14, 24, 0.28)';
-            c.lineWidth = 1.6;
-            for (let h = 0; h < 4; h++) {
-              c.beginPath();
-              c.moveTo(x0 + rw - 10 - h * 7, y0 + rh - 6);
-              c.lineTo(x0 + rw - 5, y0 + rh - 14 - h * 5);
-              c.stroke();
-            }
-
-            // Bold hand-inked mortar outline
-            c.strokeStyle = '#18131f';
-            c.lineWidth = 4;
+            // Gentle inked mortar line (low-contrast so floor reads as cohesive rock mass)
+            c.strokeStyle = 'rgba(20, 16, 28, 0.36)';
+            c.lineWidth = 2.6;
             c.stroke();
           }
         }
 
-        // Gnarled moss/root tendrils creeping across upper lip
-        c.fillStyle = 'rgba(210, 228, 200, 0.48)';
-        for (let i = 0; i < 6; i++) {
-          const mx = 16 + i * 32 + (rand() - 0.5) * 10;
-          const mr = 10 + rand() * 11;
+        // Subtle stone fractures & pebble flecks (varied per variant)
+        c.strokeStyle = 'rgba(18, 14, 24, 0.32)';
+        c.lineWidth = 1.8;
+        for (let f = 0; f < 3; f++) {
+          const fx = 24 + rand() * 144;
+          const fy = 24 + rand() * 144;
           c.beginPath();
-          c.arc(mx, 8 + rand() * 6, mr, 0, Math.PI * 2);
-          c.fill();
+          c.moveTo(fx, fy);
+          c.lineTo(fx + (rand() - 0.5) * 34, fy + (rand() - 0.5) * 26);
+          c.lineTo(fx + (rand() - 0.5) * 52, fy + (rand() - 0.5) * 44);
+          c.stroke();
         }
-        // Subtle gouache speckle grain
-        c.fillStyle = 'rgba(18, 15, 24, 0.14)';
-        for (let i = 0; i < 42; i++) {
-          c.fillRect(rand() * 188, rand() * 188, 2 + rand() * 3, 2 + rand() * 2);
+        c.fillStyle = 'rgba(20, 16, 26, 0.12)';
+        for (let i = 0; i < 36; i++) {
+          c.fillRect(rand() * 190, rand() * 190, 2 + rand() * 3, 2 + rand() * 2);
         }
-        // Outer ink contour
-        c.strokeStyle = '#120e18';
-        c.lineWidth = 5;
-        c.strokeRect(2.5, 2.5, 187, 187);
         break;
       }
       case 'tile_oneway': {

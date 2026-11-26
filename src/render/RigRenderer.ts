@@ -788,40 +788,55 @@ export class RigRenderer {
     timeSec: number,
   ): void {
     const f = boss.facing;
-    const sway = Math.sin(timeSec * 3.2) * 0.08;
-    const stride = Math.sin(timeSec * 7.5) * (Math.abs(boss.vx) > 0.5 ? 0.42 : 0.06);
+    const sway = Math.sin(timeSec * 3.2) * 0.07;
+    const airborne = by < boss.arenaFloorY - 8;
+    const stride = airborne ? 0.34 : Math.sin(timeSec * 7.5) * (Math.abs(boss.vx) > 0.5 ? 0.38 : 0.05);
 
-    // Tall gnarled scarecrow stilts
-    ctx.drawQuad('limb_seg', bx - 24, by - 58, 24, 118, stride, 0.32, 0.26, 0.24, 1, flash);
-    ctx.drawQuad('limb_seg', bx + 24, by - 58, 24, 118, -stride, 0.38, 0.3, 0.26, 1, flash);
+    // Articulated bent knee/boot legs seated beneath the draped cloak hem
+    const hipY = by - 96;
+    const kneeLX = bx - 22 + Math.sin(stride) * 16;
+    const kneeLY = by - 48;
+    const kneeRX = bx + 22 - Math.sin(stride) * 16;
+    const kneeRY = by - 48;
+    ctx.drawQuad('limb_seg', (bx - 20 + kneeLX) * 0.5, (hipY + kneeLY) * 0.5, 26, 62, stride * 0.65, 0.24, 0.2, 0.22, 1, flash);
+    ctx.drawQuad('limb_seg', kneeLX, by - 24, 24, 54, -stride * 0.35 + (airborne ? 0.22 * f : 0), 0.18, 0.15, 0.18, 1, flash);
+    ctx.drawQuad('limb_seg', (bx + 20 + kneeRX) * 0.5, (hipY + kneeRY) * 0.5, 26, 62, -stride * 0.65, 0.28, 0.23, 0.24, 1, flash);
+    ctx.drawQuad('limb_seg', kneeRX, by - 24, 24, 54, stride * 0.35 + (airborne ? 0.22 * f : 0), 0.22, 0.18, 0.2, 1, flash);
 
-    // Tattered multi-layered gardener cloak
-    const cloakR = enraged ? 0.48 : 0.36;
-    const cloakG = enraged ? 0.22 : 0.38;
-    const cloakB = enraged ? 0.3 : 0.34;
-    ctx.drawQuad('cloak_body', bx, by - 148, boss.w * 1.02 * f, boss.h * 0.72, sway, cloakR, cloakG, cloakB, 1, flash, outline, outlineStyle);
+    // Full draped multi-layered gardener mantle overlapping knees cleanly
+    const cloakR = enraged ? 0.5 : 0.36;
+    const cloakG = enraged ? 0.22 : 0.4;
+    const cloakB = enraged ? 0.3 : 0.35;
+    ctx.drawQuad('cloak_body', bx, by - 128, boss.w * 1.12 * f, boss.h * 0.78, sway, cloakR * 0.82, cloakG * 0.82, cloakB * 0.85, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('cloak_body', bx + f * 4, by - 156, boss.w * 0.94 * f, boss.h * 0.58, sway * 0.85, cloakR, cloakG, cloakB, 1, flash, outline * 0.6, outlineStyle);
 
     // Shoulder thorny bramble pauldrons
-    ctx.drawQuad('thorn_blade', bx - 54, by - 216, 86, 36, -0.55 + sway, 0.42, 0.54, 0.36, 1, flash);
-    ctx.drawQuad('thorn_blade', bx + 54, by - 216, -86, 36, 0.55 + sway, 0.42, 0.54, 0.36, 1, flash);
+    ctx.drawQuad('thorn_blade', bx - 56, by - 214, 92, 38, -0.52 + sway, 0.44, 0.58, 0.38, 1, flash);
+    ctx.drawQuad('thorn_blade', bx + 56, by - 214, -92, 38, 0.52 + sway, 0.44, 0.58, 0.38, 1, flash);
 
-    // Articulated upper & lower arm holding the crescent gardener scythe
-    const armPhase = telegraph ? -1.35 : boss.aiPattern.includes('sweep') || boss.aiPattern.includes('dash') ? 0.85 : Math.sin(timeSec * 4) * 0.35;
-    const shoulderX = bx + f * 38;
-    const shoulderY = by - 208;
-    const elbowX = shoulderX + Math.cos(armPhase * f) * f * 52;
-    const elbowY = shoulderY + Math.sin(armPhase) * 48 + 18;
+    // 2-segment shoulder -> bent elbow -> forearm gripping curved crescent scythe naturally
+    const isSweeping = boss.aiPattern.includes('sweep') || boss.aiPattern.includes('dash');
+    const upperAngle = telegraph ? -1.1 : isSweeping ? 0.45 : -0.35 + Math.sin(timeSec * 3.8) * 0.18;
+    const foreAngle = upperAngle + (telegraph ? -0.65 : isSweeping ? 0.38 : 0.65);
 
-    ctx.drawQuad('limb_seg', (shoulderX + elbowX) * 0.5, (shoulderY + elbowY) * 0.5, 22, 68, armPhase * f, 0.46, 0.34, 0.28, 1, flash);
+    const shoulderX = bx + f * 34;
+    const shoulderY = by - 204;
+    const elbowX = shoulderX + Math.cos(upperAngle) * f * 44;
+    const elbowY = shoulderY + Math.sin(upperAngle) * 44 + 14;
+    const handX = elbowX + Math.cos(foreAngle) * f * 42;
+    const handY = elbowY + Math.sin(foreAngle) * 42;
 
-    // Sweeping Curved Crescent Gardener Scythe!
-    const scytheRot = (armPhase + (telegraph ? -0.5 : 0.25)) * f;
+    ctx.drawQuad('limb_seg', (shoulderX + elbowX) * 0.5, (shoulderY + elbowY) * 0.5, 22, 54, (upperAngle + Math.PI * 0.5) * f, 0.44, 0.32, 0.28, 1, flash);
+    ctx.drawQuad('limb_seg', (elbowX + handX) * 0.5, (elbowY + handY) * 0.5, 20, 50, (foreAngle + Math.PI * 0.5) * f, 0.5, 0.38, 0.32, 1, flash);
+
+    // Sweeping Curved Crescent Gardener Scythe angled diagonally from the grip
+    const scytheRot = (foreAngle - 0.55 + (telegraph ? -0.35 : 0)) * f;
     ctx.drawQuad(
       'boss_scythe',
-      elbowX + f * 64,
-      elbowY + 12,
-      230 * f,
-      144,
+      handX + Math.cos(foreAngle - 0.35) * f * 46,
+      handY + Math.sin(foreAngle - 0.35) * 46 - 16,
+      216 * f,
+      138,
       scytheRot,
       enraged ? 1.0 : 0.94,
       enraged ? 0.82 : 0.94,
@@ -833,14 +848,14 @@ export class RigRenderer {
     );
 
     // Opposite lantern arm
-    const offX = bx - f * 48;
-    const offY = by - 178 + Math.sin(timeSec * 3.8) * 10;
-    ctx.drawQuad('limb_seg', offX, offY, 20, 74, -0.35 * f, 0.38, 0.3, 0.26, 1, flash);
+    const offX = bx - f * 46;
+    const offY = by - 178 + Math.sin(timeSec * 3.8) * 9;
+    ctx.drawQuad('limb_seg', offX, offY, 20, 68, -0.32 * f, 0.38, 0.3, 0.26, 1, flash);
     ctx.drawQuad('prop_lantern', offX - f * 18, offY + 46, 46, 68, Math.sin(timeSec * 5) * 0.14, 1, 1, 1, 1, flash);
 
     // Hooded thorny lantern head
     const headY = by - boss.h * 0.86 + Math.sin(timeSec * 3.2) * 5;
-    ctx.drawQuad('boss_hood', bx + f * 6, headY, 136 * f, 136, sway * 0.7, 1, 1, 1, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('boss_hood', bx + f * 6, headY, 138 * f, 138, sway * 0.7, 1, 1, 1, 1, flash, outline, outlineStyle);
 
     // Blazing enraged crimson eyes in Phase 2
     if (enraged) {
@@ -989,9 +1004,11 @@ export class RigRenderer {
           break;
         }
         case 'lantern': {
-          const sway = Math.sin(timeSec * 2.4 + prop.x * 0.01) * 0.08;
-          ctx.drawQuad('prop_lantern', prop.x, prop.y - 68, 72, 108, sway, 1, 1, 1, 1);
-          ctx.drawLight(prop.x, prop.y - 62, 420, 1.0, 0.78, 0.38, 0.9);
+          // Grounded lantern flush on the stone floor with warm contact shadow and flickering light
+          const flicker = 0.92 + Math.sin(timeSec * 8.5 + prop.x * 0.03) * 0.08;
+          ctx.drawQuad('soft_circle', prop.x, prop.y + 3, 84, 22, 0, 0.04, 0.03, 0.08, 0.65);
+          ctx.drawQuad('prop_lantern', prop.x, prop.y - 50, 72, 108, 0, 1, 1, 1, 1);
+          ctx.drawLight(prop.x, prop.y - 54, 460 * flicker, 1.0, 0.78, 0.38, 0.95 * flicker);
           break;
         }
         case 'npc': {

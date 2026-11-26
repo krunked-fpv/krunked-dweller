@@ -473,12 +473,12 @@ export class WebGL2Renderer {
 
     const darkness = room?.darknessLevel ?? 0.42;
     const amb = palette.ambientLight;
-    // Scale ambient light smoothly with room darknessLevel while keeping crisp gothic silhouette readability
-    const ambScale = Math.max(0.22, 1.05 - darkness * 0.72);
+    // Scale ambient light smoothly with room darknessLevel while keeping crisp gothic silhouette & platform readability
+    const ambScale = Math.max(0.45, 1.15 - darkness * 0.55);
     gl.clearColor(
-      Math.min(0.95, amb[0] * ambScale + 0.08),
-      Math.min(0.95, amb[1] * ambScale + 0.07),
-      Math.min(0.98, amb[2] * ambScale + 0.11),
+      Math.min(0.95, Math.max(0.32, amb[0] * ambScale + 0.22)),
+      Math.min(0.95, Math.max(0.33, amb[1] * ambScale + 0.23)),
+      Math.min(0.98, Math.max(0.42, amb[2] * ambScale + 0.3)),
       1.0,
     );
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -540,7 +540,7 @@ export class WebGL2Renderer {
     const [fogR, fogG, fogB] = parseHexRgb(palette.fogColor, [0.28, 0.25, 0.38]);
     const [accR, accG, accB] = parseHexRgb(palette.accentGlow, [0.95, 0.72, 0.34]);
 
-    // Vertical storybook sky gradient (10 smooth horizontal strips)
+    // Vertical storybook sky gradient (10 smooth horizontal strips — lifted for clear gothic silhouettes)
     const strips = 10;
     const stripH = this.fbHeight / strips + 2;
     for (let i = 0; i < strips; i++) {
@@ -552,9 +552,9 @@ export class WebGL2Renderer {
         this.fbWidth + 4,
         stripH,
         0,
-        lerp(topR, botR, t),
-        lerp(topG, botG, t),
-        lerp(topB, botB, t),
+        Math.min(1, lerp(topR, botR, t) * 1.45 + 0.05),
+        Math.min(1, lerp(topG, botG, t) * 1.45 + 0.06),
+        Math.min(1, lerp(topB, botB, t) * 1.48 + 0.09),
         1.0,
       );
     }
@@ -563,8 +563,8 @@ export class WebGL2Renderer {
     const moonX = this.fbWidth * 0.74 - ((this.viewLeft * 0.025) % (this.fbWidth * 0.3));
     const moonY = this.fbHeight * 0.22;
     const moonR = Math.min(this.fbWidth, this.fbHeight) * 0.18;
-    this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 3.1, moonR * 3.1, 0, accR, accG, accB, 0.16);
-    this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 1.15, moonR * 1.15, 0, 0.96, 0.92, 0.82, 0.65);
+    this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 3.4, moonR * 3.4, 0, accR, accG, accB, 0.24);
+    this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 1.2, moonR * 1.2, 0, 0.98, 0.95, 0.86, 0.85);
 
     // Far parallax ridge hills (0.14x)
     const hillW = this.fbWidth * 0.55;
@@ -630,10 +630,32 @@ export class WebGL2Renderer {
             const key: AtlasRegionKey =
               v === 0 ? 'tile_solid_0' : v === 1 ? 'tile_solid_1' : v === 2 ? 'tile_solid_2' : 'tile_solid_3';
             this.drawWorldQuad(key, wx, wy, ts + 2, ts + 2, 0, tr, tg, tb, 1.0);
+
+            // Neighbor-aware organic storybook contour edges & mossy surface rim ONLY on exposed faces
+            const topSolid = row > 0 && room.tiles[(row - 1) * room.cols + col] === TILE.SOLID;
+            const botSolid = row < room.rows - 1 && room.tiles[(row + 1) * room.cols + col] === TILE.SOLID;
+            const leftSolid = col > 0 && room.tiles[rowOffset + col - 1] === TILE.SOLID;
+            const rightSolid = col < room.cols - 1 && room.tiles[rowOffset + col + 1] === TILE.SOLID;
+
+            if (!topSolid) {
+              // Lush biome-tinted mossy surface cap + crisp inked top edge
+              this.drawWorldQuad('solid_white', wx, wy - ts * 0.5 + 11, ts + 2, 22, 0, hiR * 0.92, hiG * 0.98, hiB * 0.82, 0.85);
+              this.drawWorldQuad('solid_white', wx, wy - ts * 0.5 + 2, ts + 2, 6, 0, 0.08, 0.06, 0.11, 0.96);
+            }
+            if (!botSolid) {
+              this.drawWorldQuad('solid_white', wx, wy + ts * 0.5 - 3, ts + 2, 7, 0, 0.06, 0.05, 0.09, 0.92);
+            }
+            if (!leftSolid) {
+              this.drawWorldQuad('solid_white', wx - ts * 0.5 + 3, wy, 7, ts + 2, 0, 0.07, 0.05, 0.1, 0.92);
+            }
+            if (!rightSolid) {
+              this.drawWorldQuad('solid_white', wx + ts * 0.5 - 3, wy, 7, ts + 2, 0, 0.07, 0.05, 0.1, 0.92);
+            }
             break;
           }
           case TILE.ONEWAY:
-            this.drawWorldQuad('tile_oneway', wx, wy, ts + 2, ts, 0, tr * 1.05, tg * 1.05, tb * 1.05, 1.0);
+            this.drawWorldQuad('tile_oneway', wx, wy, ts + 2, ts, 0, Math.min(1, tr * 1.24 + 0.1), Math.min(1, tg * 1.24 + 0.1), Math.min(1, tb * 1.24 + 0.1), 1.0);
+            this.drawWorldQuad('solid_white', wx, wy - ts * 0.5 + 6, ts - 6, 5, 0, 0.92, 0.88, 0.78, 0.42);
             break;
           case TILE.SPIKE:
             this.drawWorldQuad('tile_spike', wx, wy, ts, ts, 0, 0.95, 0.88, 0.92, 1.0);

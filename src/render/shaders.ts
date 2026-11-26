@@ -158,8 +158,8 @@ void main() {
   vec4 scene = texture(uSceneTex, vUv);
   vec3 light = texture(uLightTex, vUv).rgb;
 
-  // Preserve atmospheric storybook readability even in deep abysses
-  vec3 lit = scene.rgb * clamp(light, vec3(0.14), vec3(1.85));
+  // Preserve atmospheric moonlit storybook readability even in deep abysses
+  vec3 lit = scene.rgb * clamp(light, vec3(0.28, 0.29, 0.36), vec3(1.88));
 
   // Soft warm bloom lift where candlelight intensity exceeds 1.0
   vec3 excess = max(light - vec3(1.0), vec3(0.0));

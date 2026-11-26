@@ -636,7 +636,11 @@ export class HudOverlay {
     } else if (this.roomBannerTimer > 0) {
       const room = getRoom(state.roomId);
       const biome = getBiome(state.biomeId);
-      this.toastEl.textContent = `${biome?.name ?? state.biomeId} — ${room?.name ?? state.roomId}`;
+      const bName = biome?.name ?? state.biomeId;
+      const rName = room?.name ?? state.roomId;
+      this.toastEl.textContent = rName.toLowerCase().startsWith(bName.toLowerCase())
+        ? rName
+        : `${bName} — ${rName}`;
       this.toastEl.style.opacity = Math.min(1, this.roomBannerTimer).toFixed(2);
     } else {
       this.toastEl.style.opacity = '0';

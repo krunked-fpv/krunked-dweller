@@ -23,8 +23,9 @@ import type {
 import { DEFAULT_KEY_BINDINGS } from '../contracts/index.ts';
 import { BOSSES } from '../data/bosses.ts';
 import { TIME_TRIALS } from '../data/shopAndMail.ts';
+import { TRINKETS } from '../data/trinkets.ts';
 import { getBiome } from '../data/biomes.ts';
-import { getRoom } from '../data/world.ts';
+import { getRoom, ROOMS } from '../data/world.ts';
 import { formatKeyCode, type BindableAction } from '../input/InputManager.ts';
 import { ensureStorybookUiStyles, formatClockTicks } from './HudOverlay.ts';
 
@@ -172,6 +173,12 @@ export class MenuViews {
       keys: settings.keyBindings,
       bosses: state.progression.defeatedBosses.length,
       feathers: state.progression.goldenFeathers,
+      spirits: state.progression.spiritsCollected,
+      family: state.progression.rescuedFamily.length,
+      visited: state.progression.visitedRooms.length,
+      igt: s === 'VICTORY' ? state.modeState.speedrunTicks : 0,
+      rushBest: s === 'BOSS_RUSH_SELECT' ? state.progression.bossRushBestMs : null,
+      trialBest: s === 'TIME_TRIAL_SELECT' ? state.progression.timeTrialBestMs : null,
     });
 
     if (key === this.lastRenderKey) return;
@@ -790,9 +797,12 @@ export class MenuViews {
     body.style.flexDirection = 'column';
     body.style.gap = '12px';
 
+    const gauntletBest = state.progression.bossRushBestMs.GAUNTLET_13;
     const fullBtn = document.createElement('button');
     fullBtn.className = 'kd-btn kd-btn-primary';
-    fullBtn.textContent = 'BEGIN FULL 13-BOSS GAUNTLET';
+    fullBtn.innerHTML = `BEGIN FULL 13-BOSS GAUNTLET${
+      gauntletBest ? `<span style="display:block;font-size:11px;font-weight:400;opacity:0.9;">Best Gauntlet: ${(gauntletBest / 1000).toFixed(2)}s</span>` : ''
+    }`;
     fullBtn.onclick = () => this.cb.onStartBossRush(undefined);
     body.appendChild(fullBtn);
 
@@ -801,7 +811,9 @@ export class MenuViews {
     grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(228px, 1fr))';
     grid.style.gap = '9px';
 
-    for (const boss of BOSSES) {
+    for (let idx = 0; idx < BOSSES.length; idx++) {
+      const boss = BOSSES[idx];
+      const biome = getBiome(boss.biomeId);
       const card = document.createElement('button');
       card.className = 'kd-btn';
       card.style.textAlign = 'left';
@@ -811,9 +823,10 @@ export class MenuViews {
       const best = state.progression.bossRushBestMs[boss.id];
       const bestTxt = best ? `Best ${(best / 1000).toFixed(2)}s` : 'Unclaimed';
       card.innerHTML = `
-        <div style="font-weight:700;color:#f8e6bf;">${boss.name}</div>
+        <div style="font-weight:700;color:#f8e6bf;">${idx + 1}. ${boss.name}</div>
         <div style="font-size:11px;font-style:italic;color:#bda98b;">${boss.title}</div>
-        <div style="font-size:11px;color:#d6b274;margin-top:3px;">HP ${boss.baseHp} · ${bestTxt}</div>
+        <div style="font-size:10px;color:#9eb5a8;">${biome?.name ?? boss.biomeId}</div>
+        <div style="font-size:11px;color:#d6b274;margin-top:2px;">HP ${boss.baseHp} · ${bestTxt}</div>
       `;
       card.onclick = () => this.cb.onStartBossRush(boss.id);
       grid.appendChild(card);
@@ -830,7 +843,7 @@ export class MenuViews {
 
     const panel = document.createElement('div');
     panel.className = 'kd-panel';
-    panel.style.width = 'min(720px, 94vw)';
+    panel.style.width = 'min(740px, 94vw)';
     panel.style.maxHeight = '86vh';
     panel.style.display = 'flex';
     panel.style.flexDirection = 'column';
@@ -842,7 +855,7 @@ export class MenuViews {
     head.style.alignItems = 'center';
     head.style.padding = '14px 20px';
     head.style.borderBottom = '1px solid rgba(216,177,108,0.3)';
-    head.innerHTML = `<div style="font-size:20px;letter-spacing:0.12em;font-weight:700;">TIME TRIALS</div>`;
+    head.innerHTML = `<div style="font-size:20px;letter-spacing:0.12em;font-weight:700;">TIME TRIALS (${TIME_TRIALS.length})</div>`;
 
     const back = document.createElement('button');
     back.className = 'kd-btn kd-btn-sm';
@@ -866,6 +879,7 @@ export class MenuViews {
     }
 
     for (const trial of TIME_TRIALS) {
+      const biome = getBiome(trial.biomeId);
       const row = document.createElement('div');
       row.style.display = 'flex';
       row.style.justifyContent = 'space-between';
@@ -876,11 +890,14 @@ export class MenuViews {
       row.style.borderRadius = '5px';
 
       const best = state.progression.timeTrialBestMs[trial.id];
+      const isGold = best !== undefined && best <= trial.goldSeconds * 1000;
       const info = document.createElement('div');
       info.innerHTML = `
-        <div style="font-weight:700;color:#f8e6bf;">${trial.name}</div>
+        <div style="font-weight:700;color:#f8e6bf;">${trial.name} <span style="font-weight:400;font-size:11px;color:#a99982;">· ${biome?.name ?? trial.biomeId}</span></div>
         <div style="font-size:12px;color:#bda98b;">Par ${trial.parSeconds}s · Gold ${trial.goldSeconds}s · ${
-          best ? `Best ${(best / 1000).toFixed(2)}s` : 'No Record'
+          best !== undefined
+            ? `<b style="color:${isGold ? '#ffe06e' : '#a6e0b8'};">Best ${(best / 1000).toFixed(2)}s${isGold ? ' ★ GOLD' : ''}</b>`
+            : 'No Record'
         }</div>
       `;
       const go = document.createElement('button');
@@ -929,32 +946,75 @@ export class MenuViews {
     this.root.appendChild(box);
   }
 
+  private computeCompletionPercent(state: SimState): { pct: number; ownedTrinkets: number; unlockedAbilities: number } {
+    const ownedTrinkets = TRINKETS.filter((t) => (state.player.ownedTrinkets[t.id] ?? 0) > 0).length;
+    const unlockedAbilities = Object.values(state.player.abilities).filter(Boolean).length;
+    const parts = [
+      Math.min(1, state.progression.goldenFeathers / 7) * 20,
+      Math.min(1, state.progression.spiritsCollected / 20) * 15,
+      Math.min(1, state.progression.defeatedBosses.length / 13) * 25,
+      Math.min(1, state.progression.rescuedFamily.length / 4) * 15,
+      Math.min(1, unlockedAbilities / 12) * 10,
+      Math.min(1, ownedTrinkets / TRINKETS.length) * 10,
+      Math.min(1, state.progression.visitedRooms.length / Math.max(1, ROOMS.length)) * 5,
+    ];
+    const sum = parts.reduce((a, b) => a + b, 0);
+    return { pct: Math.min(100, Math.round(sum)), ownedTrinkets, unlockedAbilities };
+  }
+
   private renderVictory(state: SimState): void {
-    this.root.style.background = 'radial-gradient(circle, rgba(58, 42, 18, 0.68) 0%, rgba(9, 8, 14, 0.94) 82%)';
+    this.root.style.background =
+      'radial-gradient(ellipse at 50% 25%, rgba(92, 62, 24, 0.72) 0%, rgba(12, 9, 18, 0.96) 80%)';
     this.root.innerHTML = '';
+
+    const { pct, ownedTrinkets, unlockedAbilities } = this.computeCompletionPercent(state);
 
     const box = document.createElement('div');
     box.className = 'kd-panel';
-    box.style.padding = '32px 42px';
+    box.style.padding = '26px 34px';
     box.style.textAlign = 'center';
     box.style.display = 'flex';
     box.style.flexDirection = 'column';
     box.style.gap = '14px';
-    box.style.maxWidth = '520px';
+    box.style.width = 'min(640px, 94vw)';
+    box.style.maxHeight = '90vh';
+    box.style.overflowY = 'auto';
 
     box.innerHTML = `
-      <div style="font-size:12px;letter-spacing:0.24em;color:#f5c86b;">DAWN BREAKS OVER THE HOLLOW WELL</div>
-      <div style="font-size:32px;letter-spacing:0.12em;color:#fff2cf;font-weight:700;">VICTORY</div>
-      <div style="font-size:14px;font-style:italic;color:#d6c4a4;">
-        The Briar Empress falls silent, and Cinder guides the songbird kin back into the morning light.
+      <div>
+        <div style="font-size:11px;letter-spacing:0.28em;color:#f5c86b;text-transform:uppercase;">Dawn Breaks Over The Hollow Well</div>
+        <h2 style="margin:6px 0 4px;font-size:34px;letter-spacing:0.14em;color:#fff2cf;font-weight:700;text-shadow:0 3px 16px rgba(244,174,64,0.45);">
+          VICTORY
+        </h2>
+        <div style="margin:6px auto 10px;width:220px;height:2px;background:linear-gradient(90deg,transparent,#f4c45c,transparent);"></div>
+        <div style="font-size:14px;font-style:italic;color:#dfd0b4;line-height:1.55;">
+          The Briar Empress falls silent beneath the morning spire. With matchstick high and kin gathered warm beneath the cloak, Cinder leads the songbirds home across the fifteen realms.
+        </div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;background:rgba(10,9,16,0.62);border:1px solid rgba(216,177,108,0.3);border-radius:5px;font-size:13px;text-align:left;">
-        <div>Difficulty: <b>${state.difficulty}</b></div>
-        <div>Clear Time: <b>${formatClockTicks(state.modeState.speedrunTicks)}</b></div>
-        <div>Golden Feathers: <b>${state.progression.goldenFeathers} / 7</b></div>
-        <div>Lost Spirits: <b>${state.progression.spiritsCollected} / 20</b></div>
-        <div>Bosses Vanquished: <b>${state.progression.defeatedBosses.length} / 13</b></div>
-        <div>Family Rescued: <b>${state.progression.rescuedFamily.length} / 4</b></div>
+
+      <div style="display:flex;justify-content:center;align-items:center;gap:14px;padding:10px 14px;background:rgba(56, 38, 16, 0.42);border:1px solid rgba(244,198,92,0.52);border-radius:6px;">
+        <div style="font-size:11px;letter-spacing:0.2em;color:#e8c174;">KINGDOM COMPLETION</div>
+        <div style="font-size:28px;font-weight:700;color:#fff2bc;letter-spacing:0.06em;">${pct}%</div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;padding:13px 16px;background:rgba(10,9,16,0.68);border:1px solid rgba(216,177,108,0.34);border-radius:5px;font-size:13px;text-align:left;line-height:1.55;">
+        <div>Golden Feathers: <b style="color:#ffe27a;">${state.progression.goldenFeathers} / 7</b></div>
+        <div>Lost Spirits: <b style="color:#9ee8ff;">${state.progression.spiritsCollected} / 20</b></div>
+        <div>Bosses Vanquished: <b style="color:#f5989c;">${state.progression.defeatedBosses.length} / 13</b></div>
+        <div>Rescued Kin: <b style="color:#a8f0bc;">${state.progression.rescuedFamily.length} / 4</b></div>
+        <div>Difficulty: <b style="color:#f5d59c;">${state.difficulty}</b></div>
+        <div>Speedrun IGT: <b style="color:#ffdf8c;">${formatClockTicks(state.modeState.speedrunTicks)}</b></div>
+        <div>Rooms Explored: <b>${state.progression.visitedRooms.length} / ${ROOMS.length}</b></div>
+        <div>Trinkets & Arts: <b>${ownedTrinkets}/${TRINKETS.length} · ${unlockedAbilities}/12</b></div>
+      </div>
+
+      <div style="padding:12px 16px;background:rgba(22, 18, 30, 0.72);border:1px solid rgba(216,177,108,0.24);border-radius:5px;font-size:12px;color:#cbb99b;line-height:1.6;">
+        <div style="font-size:11px;letter-spacing:0.22em;color:#e5b665;font-weight:700;margin-bottom:5px;">KRUNKED DWELLER — STORYBOOK CREDITS</div>
+        <div><b>Featuring</b>: Cinder the Flamebearer · Mother Finch · Pip · Bramble &amp; Briar · Wren</div>
+        <div><b>Allies of the Hearth</b>: Scrounge · Vesper · Captain Keel · Wriggle · The Whisperer</div>
+        <div style="margin-top:4px;font-style:italic;color:#a99980;">
+          Crafted in WebGL2 Gouache &amp; Ink · Deterministic 60 Hz Simulation · Chamber Synth Score · Thank you for keeping the matchstick lit.
+        </div>
       </div>
     `;
 
@@ -962,6 +1022,7 @@ export class MenuViews {
     row.style.display = 'flex';
     row.style.gap = '10px';
     row.style.justifyContent = 'center';
+    row.style.marginTop = '2px';
 
     const cont = document.createElement('button');
     cont.className = 'kd-btn kd-btn-primary';

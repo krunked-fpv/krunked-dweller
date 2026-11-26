@@ -573,9 +573,32 @@ export class RigRenderer {
           ctx.drawQuad('slash_arc', px, py, d * 2.0, d * 1.4, angle, r, g, b, 0.88);
           ctx.drawLight(px, py, 220, r, g, b, 0.75);
           break;
-        case 'lightbeam':
-          ctx.drawQuad('solid_white', px, py, d * 3.0, d * 0.55, angle, r, g, b, 0.92);
-          ctx.drawLight(px, py, 260, r, g, b, 0.9);
+        case 'lightbeam': {
+          // Dramatic glowing gothic lightbeam ribbon (outer aura + blinding core + leading flare)
+          const beamPulse = 0.92 + Math.sin(timeSec * 36 + pr.id) * 0.14;
+          const beamLen = Math.max(180, d * 5.2);
+          const beamH = Math.max(38, d * 1.35) * beamPulse;
+          ctx.drawQuad('lightbeam_ribbon', px, py, beamLen, beamH * 1.45, angle, r, g, b, 0.58);
+          ctx.drawQuad('lightbeam_ribbon', px, py, beamLen * 0.96, beamH * 0.62, angle, 1.0, 0.96, 0.86, 0.96);
+          ctx.drawQuad(
+            'soft_circle',
+            px + Math.cos(angle) * (beamLen * 0.36),
+            py + Math.sin(angle) * (beamLen * 0.36),
+            beamH * 1.2,
+            beamH * 1.2,
+            0,
+            1.0,
+            0.92,
+            0.72,
+            0.78,
+          );
+          ctx.drawLight(px, py, Math.max(320, beamLen * 1.15), r, g, b, 1.05);
+          break;
+        }
+        case 'web_shot':
+          ctx.drawQuad('soft_circle', px, py, d * 1.6, d * 1.6, timeSec * 7, 0.84, 0.9, 1.0, 0.48);
+          ctx.drawQuad('ink_circle', px, py, d * 0.95, d * 0.95, timeSec * 5, 0.92, 0.94, 0.98, 0.95);
+          ctx.drawLight(px, py, 140, 0.78, 0.86, 1.0, 0.45);
           break;
         default:
           ctx.drawQuad('soft_circle', px, py, d * 1.5, d * 1.5, timeSec * 4, r, g, b, 0.55);
@@ -685,8 +708,61 @@ export class RigRenderer {
   }
 
   // ==========================================================================
-  // ARTICULATED BOSS RIGS (Showcase Boss #1: The Briar Warden + All 12 Others)
+  // ARTICULATED BOSS RIGS (All 13 Bespoke Gothic Bosses + Sub-Entities)
   // ==========================================================================
+
+  /** Draws an articulated limb segment cleanly connecting (ax, ay) -> (bx, by). */
+  private drawLimbBetween(
+    ctx: RigDrawContext,
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    thickness: number,
+    r: number,
+    g: number,
+    b: number,
+    a: number,
+    flash: number,
+  ): void {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.max(8, Math.hypot(dx, dy) + 10);
+    const rot = Math.atan2(dy, dx) - Math.PI * 0.5;
+    ctx.drawQuad('limb_seg', (ax + bx) * 0.5, (ay + by) * 0.5, thickness, len, rot, r, g, b, a, flash);
+  }
+
+  /**
+   * Draws a weapon or prop quad so a specific normalized texture grip point
+   * (normGripX, normGripY in -0.5..+0.5 relative to quad center) stays pinned
+   * squarely inside (socketX, socketY) for any rotation and facing flip.
+   */
+  private drawSocketedQuad(
+    ctx: RigDrawContext,
+    region: AtlasRegionKey,
+    socketX: number,
+    socketY: number,
+    w: number,
+    h: number,
+    rotRad: number,
+    normGripX: number,
+    normGripY: number,
+    r: number,
+    g: number,
+    b: number,
+    a: number,
+    flash = 0,
+    outline = 0,
+    outlineStyle = 0,
+  ): void {
+    const lx = normGripX * w;
+    const ly = normGripY * h;
+    const cos = Math.cos(rotRad);
+    const sin = Math.sin(rotRad);
+    const cx = socketX - (lx * cos - ly * sin);
+    const cy = socketY - (lx * sin + ly * cos);
+    ctx.drawQuad(region, cx, cy, w, h, rotRad, r, g, b, a, flash, outline, outlineStyle);
+  }
 
   private drawBoss(
     ctx: RigDrawContext,
@@ -724,35 +800,52 @@ export class RigRenderer {
     );
 
     if (!usedCustom) {
-      if (boss.id === 'briar_warden') {
-        this.drawBriarWardenRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
-      } else if (boss.id === 'briar_empress') {
-        this.drawBriarEmpressRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
-      } else {
-        this.drawGenericGothicBossRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+      switch (boss.id) {
+        case 'briar_warden':
+          this.drawBriarWardenRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'brood_swarm':
+          this.drawBroodSwarmRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'sluice_matron':
+          this.drawSluiceMatronRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'abyssal_maw':
+          this.drawAbyssalMawRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'hilda_hollow':
+          this.drawHildaHollowRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'autumn_sovereign':
+          this.drawAutumnSovereignRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'moonchorus':
+          this.drawMoonchorusRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'nest_collective':
+          this.drawNestCollectiveRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'looking_glass_weaver':
+          this.drawLookingGlassWeaverRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'sevenfold_shrine':
+          this.drawSevenfoldShrineRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'barrow_keeper':
+          this.drawBarrowKeeperRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'tin_effigy':
+          this.drawTinEffigyRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
+        case 'briar_empress':
+          this.drawBriarEmpressRig(ctx, boss, bx, by, flash, enraged, telegraph, outline, outlineStyle, timeSec);
+          break;
       }
     }
 
-    // Render orbiting/summoned boss sub-entities (briar-leaf blades, drones, mirrors, bells)
+    // Render orbiting/summoned boss sub-entities with dedicated visuals per sub.kind
     for (let i = 0; i < boss.subEntities.length; i++) {
-      const sub = boss.subEntities[i];
-      const spin = sub.angle + timeSec * 5;
-      ctx.drawQuad(
-        'thorn_blade',
-        sub.x,
-        sub.y,
-        74,
-        34,
-        spin,
-        enraged ? 1.0 : 0.78,
-        enraged ? 0.42 : 0.92,
-        enraged ? 0.4 : 0.62,
-        0.96,
-        0,
-        0.65,
-        enraged ? 2 : 0,
-      );
-      ctx.drawLight(sub.x, sub.y, 130, enraged ? 1.0 : 0.68, enraged ? 0.34 : 0.95, 0.4, 0.45);
+      this.drawBossSubEntity(ctx, boss, boss.subEntities[i], i, enraged, timeSec);
     }
 
     // Dramatic telegraph aura & dynamic boss eyes light
@@ -774,7 +867,128 @@ export class RigRenderer {
     }
   }
 
-  /** Hero Showcase Boss #1: The Briar Warden (Tall Cloaked Thorny Scarecrow-Gardener) */
+  private drawBossSubEntity(
+    ctx: RigDrawContext,
+    boss: BossState,
+    sub: BossState['subEntities'][number],
+    index: number,
+    enraged: boolean,
+    timeSec: number,
+  ): void {
+    const x = sub.x;
+    const y = sub.y;
+    const kind = sub.kind;
+
+    switch (kind) {
+      case 'wasp': {
+        const buzz = Math.sin(timeSec * 34 + index * 2.1) * 0.65;
+        const dir = sub.vx >= 0 ? 1 : -1;
+        ctx.drawQuad('wing_feather', x - 14, y - 14, 34, 22, -0.4 + buzz, 0.82, 0.98, 0.74, 0.72);
+        ctx.drawQuad('wing_feather', x + 14, y - 14, -34, 22, 0.4 - buzz, 0.82, 0.98, 0.74, 0.72);
+        ctx.drawQuad('ink_circle', x, y, 42, 30, Math.atan2(sub.vy, sub.vx || dir) * 0.2, 0.68, 0.88, 0.36, 0.98, 0, 0.5, 0);
+        ctx.drawQuad('thorn_blade', x - dir * 18, y + 4, 28 * -dir, 12, 0.2 * dir, 0.22, 0.2, 0.16, 1);
+        ctx.drawQuad('soft_circle', x + dir * 10, y - 3, 12, 12, 0, 1.0, 0.94, 0.42, 0.95);
+        ctx.drawLight(x, y, 125, 0.74, 0.98, 0.44, 0.48);
+        break;
+      }
+      case 'mine': {
+        const pulse = 0.85 + Math.sin(timeSec * 12 + index) * 0.15;
+        for (let k = 0; k < 6; k++) {
+          const a = sub.angle + (k * Math.PI) / 3;
+          ctx.drawQuad('thorn_blade', x + Math.cos(a) * 20, y + Math.sin(a) * 20, 32, 14, a, 0.42, 0.52, 0.56, 1);
+        }
+        ctx.drawQuad('ink_circle', x, y, 46, 46, sub.angle, 0.26, 0.36, 0.42, 1, 0, 0.65, 2);
+        ctx.drawQuad('soft_circle', x, y, 22 * pulse, 22 * pulse, 0, 1.0, 0.32, 0.26, 0.92);
+        ctx.drawLight(x, y, 150, 1.0, 0.38, 0.26, 0.55 * pulse);
+        break;
+      }
+      case 'wisp': {
+        const bob = Math.sin(timeSec * 8 + index * 1.7) * 6;
+        ctx.drawQuad('soft_circle', x, y + bob, 64, 64, 0, 1.0, 0.58, 0.28, 0.42);
+        ctx.drawQuad('flame_plume', x, y + bob - 4, 42, 58, Math.sin(timeSec * 12 + index) * 0.2, 1.0, 0.68, 0.32, 0.96);
+        ctx.drawLight(x, y + bob, 175, 1.0, 0.62, 0.28, 0.68);
+        break;
+      }
+      case 'leaf':
+      case 'leaf_blade': {
+        const spin = sub.angle + timeSec * 7.5;
+        const isAutumn = boss.id === 'autumn_sovereign';
+        const lr = isAutumn ? 1.0 : enraged ? 0.96 : 0.66;
+        const lg = isAutumn ? 0.62 : enraged ? 0.38 : 0.94;
+        const lb = isAutumn ? 0.22 : enraged ? 0.34 : 0.46;
+        ctx.drawQuad(isAutumn ? 'autumn_leaf' : 'thorn_blade', x, y, isAutumn ? 56 : 74, isAutumn ? 56 : 34, spin, lr, lg, lb, 0.98, 0, 0.65, enraged ? 2 : 0);
+        ctx.drawLight(x, y, 130, lr, lg, lb, 0.48);
+        break;
+      }
+      case 'mask': {
+        const sway = Math.sin(timeSec * 4.5 + index * 1.9) * 0.16;
+        ctx.drawQuad('soft_circle', x, y, 92, 92, 0, 0.64, 0.88, 1.0, 0.34);
+        ctx.drawQuad('boss_mask', x, y, 64, 78, sway, 1.0, 0.96, 0.88, 0.98, 0, 0.72, 1);
+        ctx.drawLight(x, y, 185, 0.74, 0.9, 1.0, 0.62);
+        break;
+      }
+      case 'node': {
+        const crackle = Math.sin(timeSec * 24 + index * 2.3);
+        ctx.drawQuad('hive_cocoon', x, y, 48, 56, sub.angle * 0.3, 0.46, 0.34, 0.74, 0.98, 0, 0.75, 2);
+        ctx.drawQuad('slash_arc', x, y, 66, 66, timeSec * 11 + index, 0.54, 0.94, 1.0, 0.52 + 0.3 * Math.abs(crackle));
+        ctx.drawQuad('soft_circle', x, y, 26, 26, 0, 0.68, 0.94, 1.0, 0.88);
+        ctx.drawLight(x, y, 170, 0.56, 0.84, 1.0, 0.66);
+        break;
+      }
+      case 'mirror_clone': {
+        const shimmer = 0.52 + Math.sin(timeSec * 8 + index) * 0.14;
+        ctx.drawQuad('mirror_frame', x, y - 40, 108, 138, 0, 0.78, 0.88, 1.0, shimmer * 0.65);
+        ctx.drawQuad('cloak_body', x, y - 28, 72 * boss.facing, 104, Math.sin(timeSec * 4 + index) * 0.08, 0.84, 0.9, 1.0, shimmer, 0, 0.55, 1);
+        ctx.drawQuad('ink_circle', x, y - 92, 42, 42, 0, 0.94, 0.94, 1.0, shimmer + 0.12);
+        ctx.drawLight(x, y - 40, 180, 0.76, 0.88, 1.0, 0.46);
+        break;
+      }
+      case 'spirit_bell': {
+        const toll = Math.sin(timeSec * 7 + index * 1.1) * 0.26;
+        ctx.drawQuad('soft_circle', x, y, 82, 82, 0, 1.0, 0.84, 0.4, 0.34);
+        ctx.drawQuad('spirit_bell', x, y, 58, 66, toll, 1.0, 0.94, 0.72, 0.98, 0, 0.75, 1);
+        ctx.drawLight(x, y, 175, 1.0, 0.84, 0.42, 0.62);
+        break;
+      }
+      case 'saw': {
+        const spin = timeSec * 15 + index * 1.4;
+        ctx.drawQuad('clockwork_gear', x, y, 76, 76, spin, 0.86, 0.88, 0.92, 0.98, 0, 0.75, 2);
+        ctx.drawQuad('soft_circle', x, y, 30, 30, 0, 1.0, 0.72, 0.34, 0.65);
+        ctx.drawLight(x, y, 150, 1.0, 0.7, 0.32, 0.54);
+        break;
+      }
+      case 'empress_hand': {
+        const side = x >= boss.x ? 1 : -1;
+        const rot = sub.angle + Math.sin(timeSec * 4.5 + index) * 0.14;
+        ctx.drawQuad('soft_circle', x, y, 160, 160, 0, 1.0, 0.28, 0.42, 0.28);
+        ctx.drawQuad('empress_hand', x, y, 118 * side, 138, rot, 1.0, 0.88, 0.92, 0.98, 0, 0.88, 2);
+        ctx.drawLight(x, y, 250, 1.0, 0.36, 0.46, 0.76);
+        break;
+      }
+      default: {
+        const spin = sub.angle + timeSec * 5;
+        ctx.drawQuad(
+          'thorn_blade',
+          x,
+          y,
+          74,
+          34,
+          spin,
+          enraged ? 1.0 : 0.78,
+          enraged ? 0.42 : 0.92,
+          enraged ? 0.4 : 0.62,
+          0.96,
+          0,
+          0.65,
+          enraged ? 2 : 0,
+        );
+        ctx.drawLight(x, y, 130, enraged ? 1.0 : 0.68, enraged ? 0.34 : 0.95, 0.4, 0.45);
+        break;
+      }
+    }
+  }
+
+  /** Boss #1: The Briar Warden (Hooded Scarecrow-Gardener with Socketed Crescent Scythe) */
   private drawBriarWardenRig(
     ctx: RigDrawContext,
     boss: BossState,
@@ -798,10 +1012,13 @@ export class RigRenderer {
     const kneeLY = by - 48;
     const kneeRX = bx + 22 - Math.sin(stride) * 16;
     const kneeRY = by - 48;
-    ctx.drawQuad('limb_seg', (bx - 20 + kneeLX) * 0.5, (hipY + kneeLY) * 0.5, 26, 62, stride * 0.65, 0.24, 0.2, 0.22, 1, flash);
-    ctx.drawQuad('limb_seg', kneeLX, by - 24, 24, 54, -stride * 0.35 + (airborne ? 0.22 * f : 0), 0.18, 0.15, 0.18, 1, flash);
-    ctx.drawQuad('limb_seg', (bx + 20 + kneeRX) * 0.5, (hipY + kneeRY) * 0.5, 26, 62, -stride * 0.65, 0.28, 0.23, 0.24, 1, flash);
-    ctx.drawQuad('limb_seg', kneeRX, by - 24, 24, 54, stride * 0.35 + (airborne ? 0.22 * f : 0), 0.22, 0.18, 0.2, 1, flash);
+    const footLX = kneeLX - Math.sin(stride) * 10 + (airborne ? 8 * f : 0);
+    const footRX = kneeRX + Math.sin(stride) * 10 + (airborne ? 8 * f : 0);
+
+    this.drawLimbBetween(ctx, bx - 18, hipY, kneeLX, kneeLY, 26, 0.24, 0.2, 0.22, 1, flash);
+    this.drawLimbBetween(ctx, kneeLX, kneeLY, footLX, by - 4, 24, 0.18, 0.15, 0.18, 1, flash);
+    this.drawLimbBetween(ctx, bx + 18, hipY, kneeRX, kneeRY, 26, 0.28, 0.23, 0.24, 1, flash);
+    this.drawLimbBetween(ctx, kneeRX, kneeRY, footRX, by - 4, 24, 0.22, 0.18, 0.2, 1, flash);
 
     // Full draped multi-layered gardener mantle overlapping knees cleanly
     const cloakR = enraged ? 0.5 : 0.36;
@@ -814,30 +1031,44 @@ export class RigRenderer {
     ctx.drawQuad('thorn_blade', bx - 56, by - 214, 92, 38, -0.52 + sway, 0.44, 0.58, 0.38, 1, flash);
     ctx.drawQuad('thorn_blade', bx + 56, by - 214, -92, 38, 0.52 + sway, 0.44, 0.58, 0.38, 1, flash);
 
-    // 2-segment shoulder -> bent elbow -> forearm gripping curved crescent scythe naturally
-    const isSweeping = boss.aiPattern.includes('sweep') || boss.aiPattern.includes('dash');
-    const upperAngle = telegraph ? -1.1 : isSweeping ? 0.45 : -0.35 + Math.sin(timeSec * 3.8) * 0.18;
-    const foreAngle = upperAngle + (telegraph ? -0.65 : isSweeping ? 0.38 : 0.65);
+    // Opposite grounded/swinging lantern arm (drawn behind main scythe arm)
+    const offShoulderX = bx - f * 36;
+    const offShoulderY = by - 202;
+    const offHandX = bx - f * 56;
+    const offHandY = by - 144 + Math.sin(timeSec * 3.8) * 8;
+    this.drawLimbBetween(ctx, offShoulderX, offShoulderY, offHandX, offHandY, 20, 0.38, 0.3, 0.26, 1, flash);
+    const lanternSway = Math.sin(timeSec * 5) * 0.14;
+    ctx.drawQuad('prop_lantern', offHandX - f * 8, offHandY + 34, 46, 68, lanternSway, 1, 1, 1, 1, flash);
+    ctx.drawLight(offHandX - f * 8, offHandY + 36, 220, 1.0, 0.78, 0.38, 0.62);
 
-    const shoulderX = bx + f * 34;
-    const shoulderY = by - 204;
+    // 2-segment shoulder -> bent elbow -> forearm gripping crescent scythe squarely in hand
+    const isSweeping = boss.aiPattern.includes('sweep') || boss.aiPattern.includes('dash');
+    const upperAngle = telegraph ? -1.15 : isSweeping ? 0.38 : -0.32 + Math.sin(timeSec * 3.8) * 0.14;
+    const foreAngle = upperAngle + (telegraph ? -0.55 : isSweeping ? 0.32 : 0.68);
+
+    const shoulderX = bx + f * 32;
+    const shoulderY = by - 202;
     const elbowX = shoulderX + Math.cos(upperAngle) * f * 44;
-    const elbowY = shoulderY + Math.sin(upperAngle) * 44 + 14;
+    const elbowY = shoulderY + Math.sin(upperAngle) * 44 + 10;
     const handX = elbowX + Math.cos(foreAngle) * f * 42;
     const handY = elbowY + Math.sin(foreAngle) * 42;
 
-    ctx.drawQuad('limb_seg', (shoulderX + elbowX) * 0.5, (shoulderY + elbowY) * 0.5, 22, 54, (upperAngle + Math.PI * 0.5) * f, 0.44, 0.32, 0.28, 1, flash);
-    ctx.drawQuad('limb_seg', (elbowX + handX) * 0.5, (elbowY + handY) * 0.5, 20, 50, (foreAngle + Math.PI * 0.5) * f, 0.5, 0.38, 0.32, 1, flash);
+    this.drawLimbBetween(ctx, shoulderX, shoulderY, elbowX, elbowY, 22, 0.44, 0.32, 0.28, 1, flash);
+    this.drawLimbBetween(ctx, elbowX, elbowY, handX, handY, 20, 0.5, 0.38, 0.32, 1, flash);
 
-    // Sweeping Curved Crescent Gardener Scythe angled diagonally from the grip
-    const scytheRot = (foreAngle - 0.55 + (telegraph ? -0.35 : 0)) * f;
-    ctx.drawQuad(
+    // Socketed Crescent Gardener Scythe: handle grip (tx=54/256, ty=123/160) anchored EXACTLY at (handX, handY)!
+    const weaponAngle = telegraph ? -1.32 : isSweeping ? 0.52 : -0.22 + Math.sin(timeSec * 3.8) * 0.12;
+    const scytheRot = weaponAngle * f;
+    this.drawSocketedQuad(
+      ctx,
       'boss_scythe',
-      handX + Math.cos(foreAngle - 0.35) * f * 46,
-      handY + Math.sin(foreAngle - 0.35) * 46 - 16,
+      handX,
+      handY,
       216 * f,
       138,
       scytheRot,
+      (54 - 128) / 256,
+      (123 - 80) / 160,
       enraged ? 1.0 : 0.94,
       enraged ? 0.82 : 0.94,
       enraged ? 0.82 : 0.98,
@@ -846,12 +1077,8 @@ export class RigRenderer {
       telegraph ? 0.95 : 0.45,
       enraged ? 2 : 0,
     );
-
-    // Opposite lantern arm
-    const offX = bx - f * 46;
-    const offY = by - 178 + Math.sin(timeSec * 3.8) * 9;
-    ctx.drawQuad('limb_seg', offX, offY, 20, 68, -0.32 * f, 0.38, 0.3, 0.26, 1, flash);
-    ctx.drawQuad('prop_lantern', offX - f * 18, offY + 46, 46, 68, Math.sin(timeSec * 5) * 0.14, 1, 1, 1, 1, flash);
+    // Clenched gauntlet hand wrapping over the scythe wooden shaft
+    ctx.drawQuad('ink_circle', handX, handY, 24, 24, 0, 0.36, 0.28, 0.24, 1, flash);
 
     // Hooded thorny lantern head
     const headY = by - boss.h * 0.86 + Math.sin(timeSec * 3.2) * 5;
@@ -864,7 +1091,627 @@ export class RigRenderer {
     }
   }
 
-  /** Final Boss #13: The Briar Empress (3-Phase Crowned Thorny Matriarch) */
+  /** Boss #2: The Brood Swarm (Floating Bioluminescent Bog-Hive Cocoon + Buzzing Wings) */
+  private drawBroodSwarmRig(
+    ctx: RigDrawContext,
+    boss: BossState,
+    bx: number,
+    by: number,
+    flash: number,
+    enraged: boolean,
+    telegraph: boolean,
+    outline: number,
+    outlineStyle: number,
+    timeSec: number,
+  ): void {
+    const hover = Math.sin(timeSec * 4.2) * 14;
+    const cy = by - boss.h * 0.58 + hover;
+    const pulse = 1 + Math.sin(timeSec * (telegraph ? 18 : 6.5)) * (telegraph ? 0.09 : 0.045);
+
+    // Bioluminescent bog-hive halo
+    ctx.drawQuad('soft_circle', bx, cy, boss.w * 1.55 * pulse, boss.h * 1.45 * pulse, 0, 0.56, 0.96, 0.44, 0.24);
+    ctx.drawLight(bx, cy, 320, 0.62, 0.98, 0.48, 0.68);
+
+    // 2 pairs of rapidly buzzing translucent gossamer wings
+    const buzz1 = Math.sin(timeSec * 34) * 0.52;
+    const buzz2 = Math.cos(timeSec * 30) * 0.44;
+    ctx.drawQuad('wing_feather', bx - 84, cy - 28, 128, 84, -0.35 + buzz1, 0.74, 0.96, 0.72, 0.74, flash);
+    ctx.drawQuad('wing_feather', bx + 84, cy - 28, -128, 84, 0.35 - buzz1, 0.74, 0.96, 0.72, 0.74, flash);
+    ctx.drawQuad('wing_feather', bx - 74, cy + 16, 102, 64, 0.2 + buzz2, 0.64, 0.88, 0.66, 0.62, flash);
+    ctx.drawQuad('wing_feather', bx + 74, cy + 16, -102, 64, -0.2 - buzz2, 0.64, 0.88, 0.66, 0.62, flash);
+
+    // Twitching insectoid legs beneath cocoon
+    for (let k = -1; k <= 1; k++) {
+      const twitch = Math.sin(timeSec * 12 + k * 1.8) * 10;
+      this.drawLimbBetween(ctx, bx + k * 28, cy + 48, bx + k * 42 + twitch, cy + 92, 12, 0.22, 0.34, 0.22, 0.95, flash);
+    }
+
+    // Core pulsing bog-hive cocoon
+    ctx.drawQuad(
+      'hive_cocoon',
+      bx,
+      cy,
+      boss.w * 0.96 * pulse,
+      boss.h * 1.12 / Math.sqrt(pulse),
+      Math.sin(timeSec * 3.2) * 0.08,
+      enraged ? 0.96 : 0.86,
+      enraged ? 0.88 : 1.0,
+      enraged ? 0.42 : 0.78,
+      1,
+      flash,
+      outline,
+      outlineStyle,
+    );
+
+    // Cluster of glowing queen hive eyes
+    const eyeCol = enraged ? [1.0, 0.42, 0.24] : [1.0, 0.94, 0.46];
+    ctx.drawQuad('soft_circle', bx - 20, cy - 16, 22, 22, 0, eyeCol[0], eyeCol[1], eyeCol[2], 0.98);
+    ctx.drawQuad('soft_circle', bx + 20, cy - 16, 22, 22, 0, eyeCol[0], eyeCol[1], eyeCol[2], 0.98);
+    ctx.drawQuad('soft_circle', bx, cy - 30, 18, 18, 0, eyeCol[0], eyeCol[1], eyeCol[2], 0.95);
+
+    // Ambient buzzing miniature escort drones if no wasp subEntities are active
+    if (boss.subEntities.length === 0) {
+      for (let d = 0; d < 3; d++) {
+        const a = timeSec * 3.4 + (d * Math.PI * 2) / 3;
+        const dx = bx + Math.cos(a) * 106;
+        const dy = cy + Math.sin(a * 1.5) * 48;
+        ctx.drawQuad('ink_circle', dx, dy, 22, 16, 0, 0.78, 0.94, 0.42, 0.9);
+        ctx.drawQuad('wing_feather', dx, dy - 10, 26, 14, Math.sin(timeSec * 36 + d) * 0.5, 0.88, 1.0, 0.8, 0.7);
+      }
+    }
+  }
+
+  /** Boss #3: The Sluice Matron (Huge Segmented Armored Drain-Serpent + Snapping Mandibles) */
+  private drawSluiceMatronRig(
+    ctx: RigDrawContext,
+    boss: BossState,
+    bx: number,
+    by: number,
+    flash: number,
+    enraged: boolean,
+    telegraph: boolean,
+    outline: number,
+    outlineStyle: number,
+    timeSec: number,
+  ): void {
+    const f = boss.facing;
+    const wave = timeSec * (enraged ? 7.5 : 4.8);
+
+    // 4 undulating mossy armored serpent body segments trailing behind
+    for (let s = 4; s >= 1; s--) {
+      const segX = bx - f * (s * 42);
+      const segY = by - 58 - Math.sin(wave - s * 0.9) * 26 - (4 - s) * 10;
+      const scale = 1.05 - s * 0.14;
+      const tone = 0.72 + (4 - s) * 0.06;
+      ctx.drawQuad('ink_circle', segX, segY, 118 * scale, 96 * scale, Math.sin(wave - s) * 0.18, 0.3 * tone, 0.56 * tone, 0.52 * tone, 1, flash, outline * 0.5, outlineStyle);
+      // Dripping mossy carapace plates & dorsal spikes
+      ctx.drawQuad('thorn_blade', segX, segY - 46 * scale, 64 * scale * f, 28 * scale, -0.5 * f, 0.42, 0.72, 0.48, 0.96, flash);
+    }
+
+    // Heavy armored front matron torso rising above culvert floor
+    const torsoY = by - 118 + Math.sin(wave) * 10;
+    ctx.drawQuad('cloak_body', bx, torsoY, boss.w * 0.86 * f, boss.h * 0.78, Math.sin(wave) * 0.08, 0.28, 0.5, 0.5, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('thorn_blade', bx - f * 42, torsoY - 56, 98 * f, 36, -0.65 * f, 0.48, 0.74, 0.54, 1, flash);
+
+    // Snapping lower mandible claw plates
+    const snap = telegraph ? 0.42 : Math.abs(Math.sin(timeSec * 6)) * 0.22;
+    ctx.drawQuad('thorn_blade', bx + f * 62, torsoY + 14, 92 * f, 34, (0.28 + snap) * f, 0.76, 0.84, 0.78, 1, flash);
+
+    // Armored leviathan drain head & snapping jaw
+    const headX = bx + f * 32;
+    const headY = by - boss.h * 0.78 + Math.sin(wave + 0.6) * 8;
+    ctx.drawQuad('boss_jaw', headX, headY, 178 * f, 146, (-0.12 - snap * 0.45) * f, 0.86, 1.0, 0.94, 1, flash, outline, outlineStyle);
+
+    // Glowing culvert lantern eyes
+    const eyeX = headX + f * 18;
+    const eyeY = headY - 22;
+    ctx.drawQuad('soft_circle', eyeX, eyeY, 34, 34, 0, 0.54, 1.0, 0.82, 0.95);
+    ctx.drawQuad('soft_circle', eyeX - f * 18, eyeY + 8, 22, 22, 0, 1.0, 0.84, 0.36, 0.92);
+    ctx.drawLight(eyeX, eyeY, 280, 0.56, 1.0, 0.82, 0.78);
+  }
+
+  /** Boss #4: The Abyssal Maw (Towering Fanged Harbor Leviathan + Amber Angler Lure) */
+  private drawAbyssalMawRig(
+    ctx: RigDrawContext,
+    boss: BossState,
+    bx: number,
+    by: number,
+    flash: number,
+    enraged: boolean,
+    telegraph: boolean,
+    outline: number,
+    outlineStyle: number,
+    timeSec: number,
+  ): void {
+    const f = boss.facing;
+    const surge = Math.sin(timeSec * (enraged ? 7 : 4.4));
+    const cy = by - boss.h * 0.56 + surge * 10;
+
+    // Thrashing forked tail fins sweeping behind
+    const tailWag = Math.sin(timeSec * (enraged ? 11 : 7)) * 0.42;
+    ctx.drawQuad('wing_feather', bx - f * 108, cy + 8, 128 * -f, 82, (-0.42 + tailWag) * f, 0.22, 0.44, 0.58, 0.96, flash);
+    ctx.drawQuad('wing_feather', bx - f * 108, cy + 32, 118 * -f, 74, (0.48 + tailWag) * f, 0.18, 0.36, 0.5, 0.94, flash);
+
+    // Serrated dorsal fin ridge along spine
+    ctx.drawQuad('wing_feather', bx - f * 32, cy - 66, 136 * -f, 84, -0.58 * f, 0.28, 0.54, 0.68, 0.95, flash);
+    ctx.drawQuad('thorn_blade', bx - f * 10, cy - 82, 92 * f, 32, -0.78 * f, 0.56, 0.82, 0.92, 0.95, flash);
+
+    // Lower pelvic harbor fins
+    ctx.drawQuad('wing_feather', bx - f * 18, cy + 66, 94 * -f, 54, 0.65 * f, 0.24, 0.46, 0.6, 0.92, flash);
+
+    // Massive dark oceanic leviathan body
+    ctx.drawQuad('ink_circle', bx - f * 24, cy + 8, boss.w * 0.96, boss.h * 0.86, surge * 0.06, 0.18, 0.38, 0.52, 1, flash, outline, outlineStyle);
+
+    // Towering fanged harbor maw snapping forward
+    const chomp = telegraph ? -0.26 : Math.sin(timeSec * 6.5) * 0.09;
+    ctx.drawQuad('boss_jaw', bx + f * 32, cy - 6, boss.w * 1.12 * f, boss.h * 0.98, chomp * f, 0.72, 0.9, 1.0, 1, flash, outline, outlineStyle);
+
+    // Articulated glowing amber angler lure arching over brow!
+    const stalkBaseX = bx + f * 14;
+    const stalkBaseY = cy - 64;
+    const stalkMidX = bx + f * 68;
+    const stalkMidY = cy - 118 + Math.sin(timeSec * 5) * 8;
+    const lureX = bx + f * 116 + Math.sin(timeSec * 6.2) * 10;
+    const lureY = cy - 72 + Math.cos(timeSec * 6.2) * 12;
+    this.drawLimbBetween(ctx, stalkBaseX, stalkBaseY, stalkMidX, stalkMidY, 10, 0.32, 0.46, 0.54, 1, flash);
+    this.drawLimbBetween(ctx, stalkMidX, stalkMidY, lureX, lureY, 8, 0.46, 0.56, 0.52, 1, flash);
+
+    const lurePulse = 1 + Math.sin(timeSec * 14) * 0.14;
+    ctx.drawQuad('soft_circle', lureX, lureY, 68 * lurePulse, 68 * lurePulse, 0, 1.0, 0.72, 0.26, 0.52);
+    ctx.drawQuad('ink_circle', lureX, lureY, 26, 26, 0, 1.0, 0.92, 0.52, 1);
+    ctx.drawLight(lureX, lureY, 340, 1.0, 0.76, 0.3, 0.98);
+  }
+
+  /** Boss #5: Hilda the Hollow (Crooked Tall Ash-Witch + Pointed Hat + Cauldron Orb + Bell-Ladle) */
+  private drawHildaHollowRig(
+    ctx: RigDrawContext,
+    boss: BossState,
+    bx: number,
+    by: number,
+    flash: number,
+    enraged: boolean,
+    telegraph: boolean,
+    outline: number,
+    outlineStyle: number,
+    timeSec: number,
+  ): void {
+    const f = boss.facing;
+    const cackle = Math.sin(timeSec * (telegraph ? 14 : 3.8));
+    const sway = cackle * 0.09;
+
+    // Billowing tattered cinder shawl wings behind hunched body
+    ctx.drawQuad('wing_feather', bx - f * 58, by - 122, 138 * -f, 92, (0.38 + sway) * f, 0.34, 0.28, 0.42, 0.94, flash);
+    ctx.drawQuad('wing_feather', bx + f * 36, by - 114, 118 * f, 82, (-0.28 - sway) * f, 0.3, 0.24, 0.38, 0.88, flash);
+
+    // Crooked spindly witch boots
+    this.drawLimbBetween(ctx, bx - 16, by - 72, bx - 22, by - 4, 18, 0.2, 0.18, 0.24, 1, flash);
+    this.drawLimbBetween(ctx, bx + 16, by - 72, bx + 22, by - 4, 18, 0.24, 0.2, 0.28, 1, flash);
+
+    // Tall hunched ash-witch dress & cinder shawl
+    ctx.drawQuad('cloak_body', bx, by - 112, boss.w * 1.06 * f, boss.h * 0.84, sway + 0.08 * f, 0.42, 0.36, 0.48, 1, flash, outline, outlineStyle);
+
+    // Hovering glowing iron cauldron orb in off-hand
+    const orbX = bx - f * 66;
+    const orbY = by - 134 + Math.sin(timeSec * 5.2) * 10;
+    const flameBoost = enraged ? 1.25 : 1.0;
+    ctx.drawQuad('soft_circle', orbX, orbY, 96 * flameBoost, 96 * flameBoost, 0, 1.0, enraged ? 0.34 : 0.5, 0.22, enraged ? 0.52 : 0.4);
+    ctx.drawQuad('ink_circle', orbX, orbY, 54, 54, 0, 0.22, 0.2, 0.26, 1, flash, 0.7, enraged ? 2 : 1);
+    ctx.drawQuad('flame_plume', orbX, orbY - 26, 46 * flameBoost, 62 * flameBoost, Math.sin(timeSec * 16) * 0.18, 1.0, enraged ? 0.38 : 0.56, 0.24, 0.95);
+    ctx.drawLight(orbX, orbY - 10, enraged ? 340 : 290, 1.0, enraged ? 0.38 : 0.54, 0.22, enraged ? 1.0 : 0.86);
+
+    // Articulated arm swinging a bell-ladle
+    const swing = telegraph ? -1.1 : Math.sin(timeSec * 5.5) * 0.45;
+    const shX = bx + f * 24;
+    const shY = by - 158;
+    const handX = shX + Math.cos(swing) * f * 58;
+    const handY = shY + Math.sin(swing) * 42 + 12;
+    this.drawLimbBetween(ctx, shX, shY, handX, handY, 16, 0.36, 0.3, 0.42, 1, flash);
+    // Long iron ladle rod + hanging glowing spirit bell at tip!
+    const tipX = handX + Math.cos(swing - 0.3) * f * 66;
+    const tipY = handY + Math.sin(swing - 0.3) * 56 - 10;
+    this.drawLimbBetween(ctx, handX, handY, tipX, tipY, 10, 0.62, 0.52, 0.44, 1, flash);
+    ctx.drawQuad('spirit_bell', tipX, tipY + 28, 56, 64, Math.sin(timeSec * 9) * 0.28, 1.0, 0.82, 0.52, 1, flash, telegraph ? 0.9 : 0.4, 1);
+    ctx.drawLight(tipX, tipY + 28, 190, 1.0, 0.72, 0.36, 0.64);
+
+    // Hooded pale ash-witch head + tall crooked pointed gothic hat!
+    const headX = bx + f * 12;
+    const headY = by - boss.h * 0.82 + cackle * 4;
+    ctx.drawQuad('boss_hood', headX, headY, 96 * f, 96, sway, 0.58, 0.52, 0.66, 1, flash);
+    ctx.drawQuad('witch_hat', headX - f * 4, headY - 62, 154 * f, 140, sway * 1.1, 1, 1, 1, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('soft_circle', headX + f * 14, headY - 2, 22, 22, 0, 1.0, 0.52, 0.24, 0.96);
+  }
+
+  /** Boss #6: The Autumn Sovereign (Regal Antlered Stag-King in Tattered Crimson-Amber Mantle) */
+  private drawAutumnSovereignRig(
+    ctx: RigDrawContext,
+    boss: BossState,
+    bx: number,
+    by: number,
+    flash: number,
+    enraged: boolean,
+    telegraph: boolean,
+    outline: number,
+    outlineStyle: number,
+    timeSec: number,
+  ): void {
+    const f = boss.facing;
+    const stride = Math.sin(timeSec * 7) * (Math.abs(boss.vx) > 0.5 ? 0.34 : 0.05);
+    const sway = Math.sin(timeSec * 2.8) * 0.05;
+
+    // Swirling ambient autumn leaf aura behind sovereign
+    for (let i = 0; i < 6; i++) {
+      const a = timeSec * (enraged ? 3.4 : 2.1) + (i * Math.PI * 2) / 6;
+      const lx = bx + Math.cos(a) * 116;
+      const ly = by - 120 + Math.sin(a * 1.4) * 76;
+      const isCrimson = i % 2 === 0;
+      ctx.drawQuad('autumn_leaf', lx, ly, 36, 36, a * 2, isCrimson ? 0.95 : 1.0, isCrimson ? 0.32 : 0.72, isCrimson ? 0.2 : 0.22, 0.85);
+    }
+
+    // Tall noble stag-king legs
+    this.drawLimbBetween(ctx, bx - 22, by - 96, bx - 26 + Math.sin(stride) * 18, by - 4, 24, 0.34, 0.2, 0.16, 1, flash);
+    this.drawLimbBetween(ctx, bx + 22, by - 96, bx + 26 - Math.sin(stride) * 18, by - 4, 24, 0.4, 0.24, 0.18, 1, flash);
+
+    // Tattered crimson-amber royal mantle (two lush tiers)
+    ctx.drawQuad('cloak_body', bx, by - 122, boss.w * 1.06 * f, boss.h * 0.82, sway, 0.74, 0.26, 0.18, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('cloak_body', bx + f * 4, by - 156, boss.w * 0.88 * f, boss.h * 0.56, sway * 0.8, 0.94, 0.54, 0.22, 1, flash);
+
+    // Sweeping gilded stag-horn blade socketed in sovereign's arm
+    const shX = bx + f * 34;
+    const shY = by - 186;
+    const armAng = telegraph ? -1.1 : Math.sin(timeSec * 4) * 0.22;
+    const handX = shX + Math.cos(armAng) * f * 52;
+    const handY = shY + Math.sin(armAng) * 44 + 18;
+    this.drawLimbBetween(ctx, shX, shY, handX, handY, 20, 0.58, 0.34, 0.2, 1, flash);
+    this.drawSocketedQuad(
+      ctx,
+      'boss_scythe',
+      handX,
+      handY,
+      212 * f,
+      132,
+      (telegraph ? -1.2 : 0.18 + Math.sin(timeSec * 4) * 0.15) * f,
+      (54 - 128) / 256,
+      (123 - 80) / 160,
+      1.0,
+      0.78,
+      0.38,
+      1,
+      flash,
+      telegraph ? 0.9 : 0.4,
+      1,
+    );
+
+    // Pale stag visage & HUGE branching golden antlers!
+    const headX = bx + f * 6;
+    const headY = by - boss.h * 0.88 + Math.sin(timeSec * 2.8) * 4;
+    ctx.drawQuad('boss_antler', headX + 64, headY - 68, 152, 128, 0.08 + sway, 1.0, 0.92, 0.68, 1, flash, 0.55, 1);
+    ctx.drawQuad('boss_antler', headX - 64, headY - 68, -152, 128, -0.08 + sway, 1.0, 0.92, 0.68, 1, flash, 0.55, 1);
+    ctx.drawQuad('boss_hood', headX, headY, 108 * f, 108, sway * 0.6, 0.92, 0.78, 0.62, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('crown_hat', headX, headY - 56, 74, 48, sway, 1.0, 0.84, 0.36, 1, flash);
+    ctx.drawQuad('soft_circle', headX + f * 12, headY - 4, 24, 24, 0, 1.0, 0.84, 0.32, 0.96);
+    ctx.drawLight(headX, headY - 30, 320, 1.0, 0.72, 0.28, 0.76);
+  }
+
+  /** Boss #7: The Moonchorus (Floating Gilded Celestial Twin-Choir Masks + Silver Moon-Halos) */
+  private drawMoonchorusRig(
+    ctx: RigDrawContext,
+    boss: BossState,
+    bx: number,
+    by: number,
+    flash: number,
+    enraged: boolean,
+    telegraph: boolean,
+    outline: number,
+    outlineStyle: number,
+    timeSec: number,
+  ): void {
+    const hover = Math.sin(timeSec * 3.2) * 14;
+    const cy = by - boss.h * 0.58 + hover;
+    const spread = telegraph ? 62 : 44 + Math.sin(timeSec * 2.6) * 8;
+
+    // Radiant concentric silver moon-halo
+    ctx.drawQuad('soft_circle', bx, cy - 12, 246, 246, 0, 0.62, 0.86, 1.0, 0.28);
+    ctx.drawQuad('slash_arc', bx, cy - 12, 210, 210, timeSec * 1.4, 0.76, 0.92, 1.0, 0.72);
+    ctx.drawQuad('slash_arc', bx, cy - 12, 210, 210, timeSec * 1.4 + Math.PI, 0.96, 0.88, 0.62, 0.62);
+    ctx.drawLight(bx, cy - 12, 360, 0.72, 0.9, 1.0, 0.82);
+
+    // Radiant flowing lunar hymn ribbons billowing beneath masks
+    const ribSway = Math.sin(timeSec * 4.5) * 0.2;
+    ctx.drawQuad('wing_feather', bx - 78, cy + 44, 124, 88, 1.2 + ribSway, 0.66, 0.82, 1.0, 0.74, flash);
+    ctx.drawQuad('wing_feather', bx + 78, cy + 44, -124, 88, -1.2 - ribSway, 0.66, 0.82, 1.0, 0.74, flash);
+    ctx.drawQuad('cloak_body', bx, cy + 42, 108, 134, ribSway * 0.4, 0.52, 0.68, 0.92, 0.82, flash);
+
+    // Twin gilded celestial choir masks moving in harmonic counterpoint
+    const m1Y = cy - 28 + Math.sin(timeSec * 4.2) * 10;
+    const m2Y = cy + 6 - Math.sin(timeSec * 4.2) * 10;
+    const maskStyle = enraged ? outlineStyle : 1;
+    ctx.drawQuad('boss_mask', bx - spread, m1Y, 96, 118, -0.14 + Math.sin(timeSec * 3) * 0.08, 1.0, 0.96, 0.86, 1, flash, outline, maskStyle);
+    ctx.drawQuad('boss_mask', bx + spread, m2Y, -96, 118, 0.14 - Math.sin(timeSec * 3) * 0.08, 0.86, 0.94, 1.0, 1, flash, outline, maskStyle);
+  }
+
+  /** Boss #8: The Nest Collective (Pulsing Violet-Black Rain-Mire Silk Tangle + Electric Arcs) */
+  private drawNestCollectiveRig(
+    ctx: RigDrawContext,
+    boss: BossState,
+    bx: number,
+    by: number,
+    flash: number,
+    enraged: boolean,
+    telegraph: boolean,
+    outline: number,
+    outlineStyle: number,
+    timeSec: number,
+  ): void {
+    const hover = Math.sin(timeSec * 3.8) * 10;
+    const cy = by - boss.h * 0.56 + hover;
+    const pulse = 1 + Math.sin(timeSec * (telegraph ? 22 : 7)) * 0.07;
+
+    // Tangled violet-black silk roots & web tendrils sprawling outward
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + Math.sin(timeSec * 3 + k) * 0.14;
+      const tx = bx + Math.cos(a) * 104;
+      const ty = cy + Math.sin(a) * 92;
+      this.drawLimbBetween(ctx, bx, cy, tx, ty, 16, 0.22, 0.14, 0.34, 0.95, flash);
+      ctx.drawQuad('thorn_blade', tx, ty, 44, 18, a, 0.42, 0.26, 0.62, 0.9, flash);
+    }
+
+    // Central pulsing violet-black silk nest mass
+    ctx.drawQuad('hive_cocoon', bx - 30, cy + 8, 114 * pulse, 132, -0.25, 0.34, 0.22, 0.54, 0.98, flash, outline * 0.6, outlineStyle);
+    ctx.drawQuad('hive_cocoon', bx + 30, cy + 8, 114 * pulse, 132, 0.25, 0.34, 0.22, 0.54, 0.98, flash, outline * 0.6, outlineStyle);
+    ctx.drawQuad('hive_cocoon', bx, cy - 8, 142 * pulse, 164 * pulse, 0, 0.44, 0.28, 0.68, 1, flash, outline, outlineStyle);
+
+    // Crackling cyan-violet electric arcs flickering across nest
+    const arcSpeed = enraged ? 16 : 11;
+    const arcAlpha = telegraph ? 0.95 : (enraged ? 0.62 : 0.45) + Math.abs(Math.sin(timeSec * 19)) * 0.38;
+    ctx.drawQuad('slash_arc', bx, cy, 178 * pulse, 178 * pulse, timeSec * arcSpeed, 0.52, 0.94, 1.0, arcAlpha);
+    ctx.drawQuad('slash_arc', bx, cy, 152, 152, -timeSec * (arcSpeed + 3) + 1.2, enraged ? 1.0 : 0.76, enraged ? 0.36 : 0.52, 1.0, arcAlpha * 0.85);
+
+    // Eerie clustered glowing cyan-violet eyes
+    for (const [ox, oy, s] of [
+      [-26, -24, 18],
+      [24, -18, 20],
+      [0, 6, 24],
+      [-34, 16, 14],
+      [34, 22, 14],
+    ]) {
+      ctx.drawQuad('soft_circle', bx + ox, cy + oy, s, s, 0, 0.64, 0.94, 1.0, 0.96);
+    }
+    ctx.drawLight(bx, cy, 340, 0.56, 0.78, 1.0, telegraph ? 1.0 : 0.72);
+  }
+
+  /** Boss #9: The Looking-Glass Weaver (Bisque-Porcelain Marionette inside Cracked Gilt Oval Mirror) */
+  private drawLookingGlassWeaverRig(
+    ctx: RigDrawContext,
+    boss: BossState,
+    bx: number,
+    by: number,
+    flash: number,
+    enraged: boolean,
+    telegraph: boolean,
+    outline: number,
+    outlineStyle: number,
+    timeSec: number,
+  ): void {
+    const f = boss.facing;
+    const hover = Math.sin(timeSec * 2.8) * 10;
+    const cy = by - boss.h * 0.55 + hover;
+    const sway = Math.sin(timeSec * 3.4) * 0.09;
+
+    // Taut silver silk puppet strings rising vertically upward into the rafters!
+    const stringTopY = cy - 420;
+    const wristLX = bx - 54 + Math.sin(timeSec * 4.6) * 14;
+    const wristLY = cy - 16 + Math.cos(timeSec * 4.6) * 12;
+    const wristRX = bx + 54 - Math.sin(timeSec * 4.6) * 14;
+    const wristRY = cy - 16 - Math.cos(timeSec * 4.6) * 12;
+    const headY = cy - 66;
+    for (const [sx, sy] of [
+      [wristLX, wristLY],
+      [wristRX, wristRY],
+      [bx - 24, cy - 50],
+      [bx + 24, cy - 50],
+      [bx, headY - 28],
+    ]) {
+      ctx.drawQuad('solid_white', sx, (sy + stringTopY) * 0.5, 2.5, Math.abs(sy - stringTopY), 0, 0.86, 0.92, 1.0, 0.55);
+    }
+
+    // Cracked ornate gilt oval mirror floating behind/framing the marionette
+    ctx.drawQuad('mirror_frame', bx, cy - 8, 212, 268, sway * 0.35, 1, 1, 1, 0.96, flash, outline, enraged ? 2 : 1);
+    ctx.drawLight(bx, cy - 8, 300, 0.86, 0.9, 1.0, 0.62);
+
+    // Articulated bisque-porcelain marionette limbs & ruffled atelier gown
+    this.drawLimbBetween(ctx, bx - 14, cy + 28, bx - 22, cy + 92, 14, 0.94, 0.88, 0.86, 1, flash);
+    this.drawLimbBetween(ctx, bx + 14, cy + 28, bx + 22, cy + 92, 14, 0.94, 0.88, 0.86, 1, flash);
+    this.drawLimbBetween(ctx, bx - 24, cy - 38, wristLX, wristLY, 13, 0.96, 0.9, 0.88, 1, flash);
+    this.drawLimbBetween(ctx, bx + 24, cy - 38, wristRX, wristRY, 13, 0.96, 0.9, 0.88, 1, flash);
+
+    // Rose-ivory porcelain dress
+    ctx.drawQuad('cloak_body', bx, cy + 12, 102 * f, 128, sway, 0.86, 0.62, 0.72, 1, flash, outline * 0.8, outlineStyle);
+    // Bisque porcelain doll head & haunting crimson-rose glass eyes
+    ctx.drawQuad('ink_circle', bx, headY, 64, 68, sway * 1.4, 0.98, 0.92, 0.9, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('crown_hat', bx, headY - 36, 54, 34, sway, 0.98, 0.82, 0.52, 1, flash);
+    ctx.drawQuad('soft_circle', bx + f * 8 - 10, headY - 4, 14, 14, 0, telegraph ? 1.0 : 0.78, 0.32, 0.56, 0.98);
+    ctx.drawQuad('soft_circle', bx + f * 8 + 10, headY - 4, 14, 14, 0, telegraph ? 1.0 : 0.78, 0.32, 0.56, 0.98);
+  }
+
+  /** Boss #10: The Sevenfold Shrine (Towering Gothic Cathedral Reliquary + 7 Orbiting Spirit Bells) */
+  private drawSevenfoldShrineRig(
+    ctx: RigDrawContext,
+    boss: BossState,
+    bx: number,
+    by: number,
+    flash: number,
+    enraged: boolean,
+    telegraph: boolean,
+    outline: number,
+    outlineStyle: number,
+    timeSec: number,
+  ): void {
+    const hover = Math.sin(timeSec * 2.2) * 8;
+    const cy = by - boss.h * 0.54 + hover;
+
+    // Warm stained-glass sanctuary radiance behind cathedral
+    const glowR = enraged ? 1.0 : 1.0;
+    const glowG = enraged ? 0.36 : 0.82;
+    const glowB = enraged ? 0.38 : 0.42;
+    ctx.drawQuad('soft_circle', bx, cy, 290, 290, 0, glowR, glowG, glowB, 0.32);
+    ctx.drawLight(bx, cy, 420, glowR, glowG, glowB, 0.88);
+
+    // Towering stone gothic cathedral reliquary body
+    ctx.drawQuad(
+      'cathedral_arch',
+      bx,
+      cy,
+      boss.w * 1.12,
+      boss.h * 1.12,
+      Math.sin(timeSec * 1.8) * 0.03,
+      enraged ? 1.0 : 0.92,
+      enraged ? 0.82 : 0.92,
+      enraged ? 0.84 : 0.98,
+      1,
+      flash,
+      outline,
+      outlineStyle,
+    );
+    // Golden cathedral spire crown atop roof
+    ctx.drawQuad('crown_hat', bx, cy - boss.h * 0.62, 88, 56, 0, 1.0, 0.88, 0.48, 1, flash);
+
+    // Ambient halo of 7 orbiting golden spirit bells (when not already dispatched as subEntities)
+    if (boss.subEntities.length === 0) {
+      const orbitR = telegraph ? 148 : 132;
+      for (let b = 0; b < 7; b++) {
+        const a = timeSec * (telegraph ? 2.4 : 1.1) + (b * Math.PI * 2) / 7;
+        const sx = bx + Math.cos(a) * orbitR;
+        const sy = cy - 16 + Math.sin(a) * (orbitR * 0.72);
+        ctx.drawQuad('spirit_bell', sx, sy, 42, 48, Math.sin(timeSec * 6 + b) * 0.2, 1.0, 0.92, 0.62, 0.95);
+      }
+    }
+  }
+
+  /** Boss #11: The Barrow Keeper (Hunched Lantern-Bearing Crypt Gravedigger + Heavy Iron Spade) */
+  private drawBarrowKeeperRig(
+    ctx: RigDrawContext,
+    boss: BossState,
+    bx: number,
+    by: number,
+    flash: number,
+    enraged: boolean,
+    telegraph: boolean,
+    outline: number,
+    outlineStyle: number,
+    timeSec: number,
+  ): void {
+    const f = boss.facing;
+    const shuffle = Math.sin(timeSec * 5.2) * (Math.abs(boss.vx) > 0.5 ? 0.3 : 0.05);
+    const hunch = 0.14 * f + Math.sin(timeSec * 2.6) * 0.04;
+
+    // Trailing bone-dust wisps around crypt shroud hem
+    for (let d = 0; d < 4; d++) {
+      const phase = (timeSec * 1.4 + d * 0.25) % 1;
+      const dx = bx - f * (24 + phase * 86) + Math.sin(timeSec * 4 + d) * 14;
+      const dy = by - 16 - phase * 44;
+      ctx.drawQuad('soft_circle', dx, dy, 34 * (1 - phase * 0.4), 24, 0, 0.82, 0.84, 0.76, (1 - phase) * 0.34);
+    }
+
+    // Heavy grave boots
+    this.drawLimbBetween(ctx, bx - 18, by - 82, bx - 22 + Math.sin(shuffle) * 14, by - 4, 24, 0.26, 0.28, 0.26, 1, flash);
+    this.drawLimbBetween(ctx, bx + 18, by - 82, bx + 22 - Math.sin(shuffle) * 14, by - 4, 24, 0.3, 0.32, 0.3, 1, flash);
+
+    // Dusty burial shroud hunched torso
+    ctx.drawQuad('cloak_body', bx, by - 114, boss.w * 1.06 * f, boss.h * 0.78, hunch, 0.46, 0.52, 0.48, 1, flash, outline, outlineStyle);
+
+    // Off-hand raised crypt lantern casting ghostly pale wax light
+    const lanShX = bx - f * 32;
+    const lanShY = by - 156;
+    const lanHandX = bx - f * 66;
+    const lanHandY = by - 134 + Math.sin(timeSec * 3.4) * 7;
+    this.drawLimbBetween(ctx, lanShX, lanShY, lanHandX, lanHandY, 18, 0.4, 0.44, 0.4, 1, flash);
+    ctx.drawQuad('prop_lantern', lanHandX - f * 8, lanHandY + 34, 48, 70, Math.sin(timeSec * 4.5) * 0.16, 0.88, 1.0, 0.84, 1, flash);
+    ctx.drawLight(lanHandX - f * 8, lanHandY + 36, 260, 0.9, 0.94, 0.64, 0.74);
+
+    // Main articulated arm gripping heavy iron grave-spade socketed into hand
+    const shX = bx + f * 26;
+    const shY = by - 160;
+    const armAng = telegraph ? -1.15 : 0.25 + Math.sin(timeSec * 3.6) * 0.14;
+    const handX = shX + Math.cos(armAng) * f * 52;
+    const handY = shY + Math.sin(armAng) * 44 + 14;
+    this.drawLimbBetween(ctx, shX, shY, handX, handY, 20, 0.46, 0.5, 0.46, 1, flash);
+
+    const spadeAngle = telegraph ? -1.25 : 0.42 + Math.sin(timeSec * 3.6) * 0.12;
+    this.drawSocketedQuad(
+      ctx,
+      'grave_spade',
+      handX,
+      handY,
+      208 * f,
+      92,
+      spadeAngle * f,
+      (68 - 128) / 256,
+      0,
+      enraged ? 1.0 : 0.92,
+      enraged ? 0.86 : 0.96,
+      0.92,
+      1,
+      flash,
+      telegraph ? 0.92 : 0.42,
+      enraged ? 2 : 0,
+    );
+    ctx.drawQuad('ink_circle', handX, handY, 22, 22, 0, 0.36, 0.38, 0.34, 1, flash);
+
+    // Hunched shrouded hood with pale candle-wax eyes
+    const headX = bx + f * 22;
+    const headY = by - boss.h * 0.82;
+    ctx.drawQuad('boss_hood', headX, headY, 118 * f, 118, hunch * 0.8, 0.66, 0.72, 0.68, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('soft_circle', headX + f * 12, headY - 4, 22, 22, 0, 0.96, 0.94, 0.68, 0.96);
+  }
+
+  /** Boss #12: The Tin Effigy (Riveted Tin-and-Porcelain Automaton + Clockwork Gear Halo + Saws) */
+  private drawTinEffigyRig(
+    ctx: RigDrawContext,
+    boss: BossState,
+    bx: number,
+    by: number,
+    flash: number,
+    enraged: boolean,
+    telegraph: boolean,
+    outline: number,
+    outlineStyle: number,
+    timeSec: number,
+  ): void {
+    const f = boss.facing;
+    const march = Math.sin(timeSec * (enraged ? 11 : 7)) * (Math.abs(boss.vx) > 0.5 ? 0.36 : 0.06);
+    const cy = by - boss.h * 0.52;
+
+    // Giant spinning brass clockwork gear halo behind shoulders
+    ctx.drawQuad('clockwork_gear', bx, cy - 42, 188, 188, timeSec * (enraged ? 3.2 : 1.5), 0.92, 0.82, 0.64, 0.95, flash, outline * 0.6, 1);
+
+    // Articulated riveted mechanical legs
+    this.drawLimbBetween(ctx, bx - 24, by - 88, bx - 28 + Math.sin(march) * 18, by - 4, 24, 0.58, 0.62, 0.68, 1, flash);
+    this.drawLimbBetween(ctx, bx + 24, by - 88, bx + 28 - Math.sin(march) * 18, by - 4, 24, 0.66, 0.7, 0.76, 1, flash);
+
+    // Riveted tin chassis torso + counter-rotating chest cog
+    ctx.drawQuad('cloak_body', bx, cy, boss.w * 0.96 * f, boss.h * 0.74, 0, 0.64, 0.68, 0.74, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('clockwork_gear', bx, cy - 6, 72, 72, -timeSec * 4.5, 1.0, 0.84, 0.48, 0.98, flash);
+
+    // Jointed piston arms tipped with whirling saw-blades!
+    const armLift = telegraph ? -0.9 : Math.sin(timeSec * 6) * 0.32;
+    const sawLX = bx - f * 84;
+    const sawLY = cy - 12 + Math.sin(timeSec * 6) * 16;
+    const sawRX = bx + f * 88;
+    const sawRY = cy - 18 + Math.sin(armLift) * 44;
+    this.drawLimbBetween(ctx, bx - f * 38, cy - 34, sawLX, sawLY, 18, 0.54, 0.58, 0.64, 1, flash);
+    this.drawLimbBetween(ctx, bx + f * 38, cy - 34, sawRX, sawRY, 18, 0.62, 0.66, 0.72, 1, flash);
+    ctx.drawQuad('clockwork_gear', sawLX, sawLY, 74, 74, timeSec * 14, 0.9, 0.92, 0.96, 1, flash, telegraph ? 0.9 : 0.4, 2);
+    ctx.drawQuad('clockwork_gear', sawRX, sawRY, 82, 82, -timeSec * 16, 0.94, 0.94, 0.98, 1, flash, telegraph ? 0.95 : 0.45, 2);
+
+    // Porcelain hostel-guest automaton head with glowing brass lens eyes
+    const headY = by - boss.h * 0.86;
+    ctx.drawQuad('ink_circle', bx, headY, 76, 78, 0, 0.94, 0.9, 0.84, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('soft_circle', bx + f * 12 - 14, headY - 4, 20, 20, 0, 1.0, 0.76, 0.28, 0.98);
+    ctx.drawQuad('soft_circle', bx + f * 12 + 14, headY - 4, 20, 20, 0, 1.0, 0.76, 0.28, 0.98);
+    ctx.drawLight(bx + f * 12, headY - 4, 250, 1.0, 0.76, 0.32, 0.75);
+  }
+
+  /** Boss #13: The Briar Empress (Climactic 3-Phase Sovereign + Crown + Shadow Wings + Floating Briar Hands) */
   private drawBriarEmpressRig(
     ctx: RigDrawContext,
     boss: BossState,
@@ -879,96 +1726,70 @@ export class RigRenderer {
   ): void {
     const f = boss.facing;
     const hover = Math.sin(timeSec * 3.4) * 14;
-    const cy = by - boss.h * 0.5 + hover;
+    const cy = by - boss.h * 0.52 + hover;
+    const phase2 = boss.phase >= 2;
     const phase3 = boss.phase >= 3;
 
-    // Sweeping dark regal wings
-    const wingFlap = Math.sin(timeSec * (phase3 ? 9 : 5)) * 0.38;
-    ctx.drawQuad('wing_feather', bx - 125, cy - 36, 210, 155, -0.35 + wingFlap, 0.42, 0.16, 0.34, 0.96, flash, outline, outlineStyle);
-    ctx.drawQuad('wing_feather', bx + 125, cy - 36, -210, 155, 0.35 - wingFlap, 0.42, 0.16, 0.34, 0.96, flash, outline, outlineStyle);
+    // Blinding golden-crimson coronation halo behind sovereign
+    const haloPulse = 1 + Math.sin(timeSec * (phase3 ? 14 : 6)) * 0.08;
+    ctx.drawQuad(
+      'soft_circle',
+      bx,
+      cy - 84,
+      (phase3 ? 310 : phase2 ? 250 : 205) * haloPulse,
+      (phase3 ? 310 : phase2 ? 250 : 205) * haloPulse,
+      0,
+      phase3 ? 1.0 : 0.96,
+      phase3 ? 0.34 : 0.62,
+      phase3 ? 0.32 : 0.36,
+      phase3 ? 0.46 : 0.32,
+    );
+    if (phase3) {
+      ctx.drawQuad('slash_arc', bx, cy - 84, 256, 256, timeSec * 2.8, 1.0, 0.78, 0.36, 0.68);
+      ctx.drawQuad('slash_arc', bx, cy - 84, 256, 256, timeSec * 2.8 + Math.PI, 1.0, 0.26, 0.42, 0.68);
+      ctx.drawLight(bx, cy - 60, 480, 1.0, 0.48, 0.34, 1.05);
+    }
 
-    // Radiant thorny halo behind crown
-    ctx.drawQuad('soft_circle', bx, cy - 96, 210, 210, 0, phase3 ? 1.0 : 0.95, phase3 ? 0.24 : 0.65, 0.3, 0.35);
+    // Flowing dark regal shadow wings (unfurl dramatically in Phase 2 & 3!)
+    const wingScale = phase3 ? 1.24 : phase2 ? 1.05 : 0.72;
+    const wingFlap = Math.sin(timeSec * (phase3 ? 9 : phase2 ? 6.5 : 4)) * (phase2 ? 0.38 : 0.2);
+    const wingAlpha = phase2 ? 0.96 : 0.62;
+    ctx.drawQuad('wing_feather', bx - 122 * wingScale, cy - 42, 212 * wingScale, 152 * wingScale, -0.35 + wingFlap, 0.34, 0.12, 0.28, wingAlpha, flash, outline, outlineStyle);
+    ctx.drawQuad('wing_feather', bx + 122 * wingScale, cy - 42, -212 * wingScale, 152 * wingScale, 0.35 - wingFlap, 0.34, 0.12, 0.28, wingAlpha, flash, outline, outlineStyle);
+    if (phase2) {
+      ctx.drawQuad('wing_feather', bx - 104 * wingScale, cy + 20, 178 * wingScale, 118 * wingScale, 0.15 + wingFlap * 0.8, 0.56, 0.16, 0.34, 0.88, flash);
+      ctx.drawQuad('wing_feather', bx + 104 * wingScale, cy + 20, -178 * wingScale, 118 * wingScale, -0.15 - wingFlap * 0.8, 0.56, 0.16, 0.34, 0.88, flash);
+    }
 
-    // Royal crimson-indigo mantle
-    ctx.drawQuad('cloak_body', bx, cy + 16, boss.w * 0.98 * f, boss.h * 0.85, Math.sin(timeSec * 2.5) * 0.05, 0.52, 0.18, 0.36, 1, flash, outline, outlineStyle);
+    // Towering thorned gothic dress (multi-layered flaring royal skirts + thorn lattice)
+    const dressSway = Math.sin(timeSec * 2.4) * 0.05;
+    ctx.drawQuad('cloak_body', bx, cy + 28, boss.w * 1.18 * f, boss.h * 0.88, dressSway, 0.34, 0.11, 0.24, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('cloak_body', bx, cy - 4, boss.w * 0.92 * f, boss.h * 0.72, dressSway * 0.8, 0.58, 0.18, 0.36, 1, flash);
+    ctx.drawQuad('thorn_blade', bx - 64, cy + 52, 112, 34, 0.36, 0.92, 0.42, 0.46, 0.94, flash);
+    ctx.drawQuad('thorn_blade', bx + 64, cy + 52, -112, 34, -0.36, 0.92, 0.42, 0.46, 0.94, flash);
 
-    // Hooded visage + tall golden empress crown
-    ctx.drawQuad('boss_hood', bx, cy - 92, 148 * f, 148, 0, 0.72, 0.42, 0.62, 1, flash);
-    ctx.drawQuad('crown_hat', bx, cy - 166, 104, 68, Math.sin(timeSec * 3) * 0.06, 1.0, 0.86, 0.44, 1, flash);
+    // Hooded pale sovereign visage + radiant jagged gold-and-briar crown (`boss_crown`)
+    ctx.drawQuad('boss_hood', bx, cy - 92, 138 * f, 138, 0, 0.68, 0.36, 0.56, 1, flash, outline, outlineStyle);
+    ctx.drawQuad('boss_crown', bx, cy - 166, 148, 98, Math.sin(timeSec * 2.8) * 0.05, 1, 1, 1, 1, flash, 0.85, 1);
 
-    // Dual thorny scepters
-    const sweep = telegraph ? -0.9 : Math.sin(timeSec * 5) * 0.35;
-    ctx.drawQuad('boss_scythe', bx + f * 96, cy - 12, 196 * f, 120, sweep * f, 1.0, 0.78, 0.46, 1, flash);
+    // Piercing golden-crimson sovereign eyes
+    ctx.drawQuad('soft_circle', bx + f * 6 - 16, cy - 96, 26, 26, 0, 1.0, phase3 ? 0.84 : 0.38, 0.36, 0.98);
+    ctx.drawQuad('soft_circle', bx + f * 6 + 16, cy - 96, 26, 26, 0, 1.0, phase3 ? 0.84 : 0.38, 0.36, 0.98);
+
+    // Gilded crown-blade scepter(s)
+    const sweep = telegraph ? -0.95 : Math.sin(timeSec * 4.5) * 0.32;
+    this.drawSocketedQuad(ctx, 'boss_scythe', bx + f * 52, cy - 18, 198 * f, 122, sweep * f, (54 - 128) / 256, (123 - 80) / 160, 1.0, 0.82, 0.44, 1, flash, 0.7, 1);
     if (enraged) {
-      ctx.drawQuad('boss_scythe', bx - f * 96, cy - 12, -196 * f, 120, -sweep * f, 1.0, 0.5, 0.46, 1, flash);
-    }
-  }
-
-  /** Distinct Articulated Silhouettes for Bosses #2–#12 */
-  private drawGenericGothicBossRig(
-    ctx: RigDrawContext,
-    boss: BossState,
-    bx: number,
-    by: number,
-    flash: number,
-    enraged: boolean,
-    telegraph: boolean,
-    outline: number,
-    outlineStyle: number,
-    timeSec: number,
-  ): void {
-    const f = boss.facing;
-    const bob = Math.sin(timeSec * 4.5) * 10;
-    const cy = by - boss.h * 0.52;
-
-    // Per-boss color signature
-    let cr = 0.55;
-    let cg = 0.48;
-    let cb = 0.68;
-    switch (boss.id) {
-      case 'brood_swarm':
-      case 'nest_collective':
-        cr = 0.48; cg = 0.64; cb = 0.42; break;
-      case 'sluice_matron':
-      case 'abyssal_maw':
-        cr = 0.32; cg = 0.62; cb = 0.72; break;
-      case 'hilda_hollow':
-      case 'barrow_keeper':
-        cr = 0.72; cg = 0.64; cb = 0.84; break;
-      case 'autumn_sovereign':
-        cr = 0.92; cg = 0.58; cb = 0.24; break;
-      case 'moonchorus':
-      case 'sevenfold_shrine':
-        cr = 0.88; cg = 0.82; cb = 0.62; break;
-      case 'looking_glass_weaver':
-        cr = 0.84; cg = 0.88; cb = 0.98; break;
-      case 'tin_effigy':
-        cr = 0.7; cg = 0.74; cb = 0.78; break;
-      default:
-        break;
+      this.drawSocketedQuad(ctx, 'boss_scythe', bx - f * 52, cy - 18, -198 * f, 122, -sweep * f, (54 - 128) / 256, (123 - 80) / 160, 1.0, 0.46, 0.48, 1, flash, 0.7, 2);
     }
 
-    // Articulated side appendages / wings / claws
-    const limbAng = Math.sin(timeSec * (enraged ? 9 : 5)) * 0.55 + (telegraph ? -0.7 : 0);
-    if (boss.id === 'brood_swarm' || boss.id === 'moonchorus' || boss.id === 'hilda_hollow' || boss.id === 'sevenfold_shrine') {
-      ctx.drawQuad('wing_feather', bx - boss.w * 0.52, cy + bob, boss.w * 0.8, boss.h * 0.55, limbAng, cr, cg, cb, 0.92, flash);
-      ctx.drawQuad('wing_feather', bx + boss.w * 0.52, cy + bob, -boss.w * 0.8, boss.h * 0.55, -limbAng, cr, cg, cb, 0.92, flash);
-    } else {
-      ctx.drawQuad('limb_seg', bx - boss.w * 0.42, cy + 16, 30, boss.h * 0.62, 0.45 + limbAng, cr * 0.7, cg * 0.7, cb * 0.7, 1, flash);
-      ctx.drawQuad('limb_seg', bx + boss.w * 0.42, cy + 16, 30, boss.h * 0.62, -0.45 - limbAng, cr * 0.7, cg * 0.7, cb * 0.7, 1, flash);
-    }
-
-    // Core silhouette
-    ctx.drawQuad('cloak_body', bx, cy + bob * 0.5, boss.w * 0.95 * f, boss.h * 0.82, Math.sin(timeSec * 3) * 0.06, cr, cg, cb, 1, flash, outline, outlineStyle);
-    ctx.drawQuad('boss_hood', bx + f * 6, by - boss.h * 0.8 + bob * 0.5, boss.w * 0.62 * f, boss.w * 0.62, 0, cr * 1.15, cg * 1.15, cb * 1.15, 1, flash, outline, outlineStyle);
-
-    // Weapon / Crest accent
-    if (boss.id === 'autumn_sovereign' || boss.id === 'tin_effigy' || boss.id === 'barrow_keeper') {
-      ctx.drawQuad('boss_scythe', bx + f * (boss.w * 0.46), cy, 200 * f, 128, limbAng * f, 1, 0.9, 0.75, 1, flash);
-    }
-    if (boss.id === 'autumn_sovereign' || boss.id === 'sevenfold_shrine') {
-      ctx.drawQuad('crown_hat', bx, by - boss.h * 0.98 + bob * 0.5, 86, 56, 0, 1.0, 0.86, 0.46, 1, flash);
+    // Articulated giant floating Briar Hands framing the Empress when not already dispatched as active subEntities
+    const hasActiveHands = boss.subEntities.some((s) => s.kind === 'empress_hand');
+    if (!hasActiveHands) {
+      const handBob = Math.sin(timeSec * 3.8) * 18;
+      const handSpread = telegraph ? 176 : 148;
+      ctx.drawQuad('empress_hand', bx - handSpread, cy - 10 + handBob, -108, 128, -0.22 + (telegraph ? -0.35 : 0), 1.0, 0.88, 0.92, 0.92, flash, 0.75, 2);
+      ctx.drawQuad('empress_hand', bx + handSpread, cy - 10 - handBob, 108, 128, 0.22 + (telegraph ? 0.35 : 0), 1.0, 0.88, 0.92, 0.92, flash, 0.75, 2);
     }
   }
 

@@ -79,15 +79,17 @@ export class ParticlesAndDecals {
   private readonly dA = new Float32Array(MAX_DECALS);
   private dCursor = 0;
 
-  // Ambient weather motes (spores, rain, ash, dust)
+  // Ambient weather motes (zero-GC pre-allocated per-biome weather layers)
   private readonly mX = new Float32Array(MAX_MOTES);
   private readonly mY = new Float32Array(MAX_MOTES);
   private readonly mVx = new Float32Array(MAX_MOTES);
   private readonly mVy = new Float32Array(MAX_MOTES);
   private readonly mSize = new Float32Array(MAX_MOTES);
   private readonly mPhase = new Float32Array(MAX_MOTES);
+  private readonly mSub = new Uint8Array(MAX_MOTES);
   private motesInitialized = false;
   private lastRoomId = '';
+  private lastBiomeId: BiomeId | '' = '';
 
   private rng = 0x51a7c0de;
   private ambientTimer = 0;
@@ -533,36 +535,164 @@ export class ParticlesAndDecals {
       this.dAge[i] = age;
     }
 
-    // Update biome ambient weather motes
-    const isRain = this.isRainBiome(state.biomeId);
-    if (!this.motesInitialized) {
+    // Update 15-biome distinct ambient weather motes (zero-GC)
+    const biomeId = state.biomeId;
+    const weatherGroup = this.getWeatherGroup(biomeId);
+    if (!this.motesInitialized || this.lastBiomeId !== biomeId) {
       this.motesInitialized = true;
-      for (let i = 0; i < MAX_MOTES; i++) {
-        this.mX[i] = camX + this.rand() * viewW;
-        this.mY[i] = camY + this.rand() * viewH;
-        this.mVx[i] = isRain ? -140 - this.rand() * 60 : (this.rand() - 0.5) * 34;
-        this.mVy[i] = isRain ? 540 + this.rand() * 240 : -14 + this.rand() * 32;
-        this.mSize[i] = isRain ? 6 + this.rand() * 4 : 6 + this.rand() * 10;
-        this.mPhase[i] = this.rand() * Math.PI * 2;
-      }
+      this.lastBiomeId = biomeId;
+      this.initBiomeMotes(weatherGroup, camX, camY, viewW, viewH);
     }
 
     for (let i = 0; i < MAX_MOTES; i++) {
-      this.mPhase[i] += clampedDt * 1.6;
-      const sway = isRain ? 0 : Math.sin(this.mPhase[i]) * 18;
+      const sub = this.mSub[i];
+      this.mPhase[i] += clampedDt * (weatherGroup === 5 ? 3.2 : weatherGroup === 3 ? 2.1 : 1.7);
+      let sway = 0;
+      if (weatherGroup === 2 && sub === 0) {
+        sway = 0; // slanted rain falls crisp and straight
+      } else if (weatherGroup === 0 && sub === 1) {
+        sway = 0; // cavern water drips fall straight
+      } else if (weatherGroup === 1) {
+        sway = Math.sin(this.mPhase[i]) * (sub === 0 ? 28 : 54);
+      } else if (weatherGroup === 4 || weatherGroup === 7) {
+        sway = Math.sin(this.mPhase[i] * 1.4) * 44;
+      } else {
+        sway = Math.sin(this.mPhase[i]) * 20;
+      }
+
       this.mX[i] += (this.mVx[i] + sway) * clampedDt;
       this.mY[i] += this.mVy[i] * clampedDt;
 
       // Wrap smoothly inside camera bounds
-      if (this.mX[i] < camX - 60) this.mX[i] += viewW + 120;
-      else if (this.mX[i] > camX + viewW + 60) this.mX[i] -= viewW + 120;
-      if (this.mY[i] < camY - 60) this.mY[i] += viewH + 120;
-      else if (this.mY[i] > camY + viewH + 60) this.mY[i] -= viewH + 120;
+      if (this.mX[i] < camX - 80) this.mX[i] += viewW + 160;
+      else if (this.mX[i] > camX + viewW + 80) this.mX[i] -= viewW + 160;
+      if (this.mY[i] < camY - 80) this.mY[i] += viewH + 160;
+      else if (this.mY[i] > camY + viewH + 80) this.mY[i] -= viewH + 160;
     }
   }
 
-  private isRainBiome(biomeId: BiomeId): boolean {
-    return biomeId === 'AD' || biomeId === 'AB' || biomeId === 'AP' || biomeId === 'AL';
+  /**
+   * Maps all 15 biomes to 8 distinct ambient weather groups:
+   * 0: r_Well, AP, AT — drifting cavern dust & water-drip glints
+   * 1: AN, AK — fireflies & drifting autumn amber leaves
+   * 2: AH, AD, AL — slanted rain streaks & harbor/fen mist
+   * 3: AB — rising luminous bog spores & tiny floating bubbles
+   * 4: AG — swirling gray ash & glowing orange cinders
+   * 5: AE — twinkling silver star-motes
+   * 6: AF, AW — floating silk threads & porcelain/cobweb motes
+   * 7: AU, AC_AQ — dark crimson thorn petals & golden spire embers
+   */
+  private getWeatherGroup(biomeId: BiomeId): number {
+    switch (biomeId) {
+      case 'r_Well':
+      case 'AP':
+      case 'AT':
+        return 0;
+      case 'AN':
+      case 'AK':
+        return 1;
+      case 'AH':
+      case 'AD':
+      case 'AL':
+        return 2;
+      case 'AB':
+        return 3;
+      case 'AG':
+        return 4;
+      case 'AE':
+        return 5;
+      case 'AF':
+      case 'AW':
+        return 6;
+      case 'AU':
+      case 'AC_AQ':
+        return 7;
+      default:
+        return 0;
+    }
+  }
+
+  private initBiomeMotes(group: number, camX: number, camY: number, viewW: number, viewH: number): void {
+    for (let i = 0; i < MAX_MOTES; i++) {
+      this.mX[i] = camX + this.rand() * viewW;
+      this.mY[i] = camY + this.rand() * viewH;
+      this.mPhase[i] = this.rand() * Math.PI * 2;
+
+      switch (group) {
+        case 0: {
+          // Cavern dust (72%) & water-drip glints (28%)
+          const isDrip = i % 7 < 2;
+          this.mSub[i] = isDrip ? 1 : 0;
+          this.mVx[i] = isDrip ? 0 : (this.rand() - 0.5) * 26;
+          this.mVy[i] = isDrip ? 360 + this.rand() * 240 : -8 + this.rand() * 22;
+          this.mSize[i] = isDrip ? 5 + this.rand() * 4 : 6 + this.rand() * 8;
+          break;
+        }
+        case 1: {
+          // Fireflies (50%) & drifting leaves (50%)
+          const isLeaf = i % 2 === 1;
+          this.mSub[i] = isLeaf ? 1 : 0;
+          this.mVx[i] = isLeaf ? -48 - this.rand() * 58 : (this.rand() - 0.5) * 34;
+          this.mVy[i] = isLeaf ? 42 + this.rand() * 48 : -18 + this.rand() * 34;
+          this.mSize[i] = isLeaf ? 16 + this.rand() * 14 : 8 + this.rand() * 8;
+          break;
+        }
+        case 2: {
+          // Slanted rain streaks (78%) & harbor mist wisps (22%)
+          const isMist = i % 9 < 2;
+          this.mSub[i] = isMist ? 1 : 0;
+          this.mVx[i] = isMist ? -38 - this.rand() * 32 : -155 - this.rand() * 75;
+          this.mVy[i] = isMist ? (this.rand() - 0.5) * 8 : 580 + this.rand() * 260;
+          this.mSize[i] = isMist ? 120 + this.rand() * 110 : 6 + this.rand() * 4;
+          break;
+        }
+        case 3: {
+          // Rising luminous bog spores (65%) & tiny floating bubbles (35%)
+          const isBubble = i % 3 === 0;
+          this.mSub[i] = isBubble ? 1 : 0;
+          this.mVx[i] = (this.rand() - 0.5) * 28;
+          this.mVy[i] = isBubble ? -52 - this.rand() * 44 : -24 - this.rand() * 34;
+          this.mSize[i] = isBubble ? 14 + this.rand() * 12 : 8 + this.rand() * 10;
+          break;
+        }
+        case 4: {
+          // Swirling gray ash (62%) & glowing orange cinders (38%)
+          const isCinder = i % 8 < 3;
+          this.mSub[i] = isCinder ? 1 : 0;
+          this.mVx[i] = -64 - this.rand() * 72;
+          this.mVy[i] = isCinder ? -48 - this.rand() * 62 : 28 + this.rand() * 42;
+          this.mSize[i] = isCinder ? 7 + this.rand() * 8 : 9 + this.rand() * 10;
+          break;
+        }
+        case 5: {
+          // Twinkling silver star-motes
+          this.mSub[i] = i % 3 === 0 ? 1 : 0;
+          this.mVx[i] = (this.rand() - 0.5) * 18;
+          this.mVy[i] = -12 - this.rand() * 22;
+          this.mSize[i] = 7 + this.rand() * 11;
+          break;
+        }
+        case 6: {
+          // Floating silk threads (50%) & porcelain motes (50%)
+          const isSilk = i % 2 === 0;
+          this.mSub[i] = isSilk ? 1 : 0;
+          this.mVx[i] = -18 + (this.rand() - 0.5) * 26;
+          this.mVy[i] = isSilk ? 14 + this.rand() * 20 : -10 + this.rand() * 24;
+          this.mSize[i] = isSilk ? 18 + this.rand() * 22 : 7 + this.rand() * 8;
+          break;
+        }
+        case 7:
+        default: {
+          // Dark crimson thorn petals (55%) & golden spire embers (45%)
+          const isEmber = i % 9 < 4;
+          this.mSub[i] = isEmber ? 1 : 0;
+          this.mVx[i] = isEmber ? (this.rand() - 0.5) * 44 : -58 - this.rand() * 64;
+          this.mVy[i] = isEmber ? -64 - this.rand() * 76 : 36 + this.rand() * 48;
+          this.mSize[i] = isEmber ? 8 + this.rand() * 9 : 15 + this.rand() * 13;
+          break;
+        }
+      }
+    }
   }
 
   public renderDecals(batch: QuadSubmitter): void {
@@ -591,22 +721,141 @@ export class ParticlesAndDecals {
     _atlas: StorybookAtlas,
     biomeId: BiomeId,
   ): void {
-    const isRain = this.isRainBiome(biomeId);
-    const isAsh = biomeId === 'AG' || biomeId === 'AC_AQ' || biomeId === 'AT';
+    const group = this.getWeatherGroup(biomeId);
+    let weatherLights = 0;
 
-    // Ambient weather motes
+    // 15-Biome distinct ambient weather motes
     for (let i = 0; i < MAX_MOTES; i++) {
       const x = this.mX[i];
       const y = this.mY[i];
       const sz = this.mSize[i];
-      if (isRain) {
-        batch.drawQuad('solid_white', x, y, 2.5, sz * 4.5, 0.24, 0.7, 0.85, 0.96, 0.24);
-      } else if (isAsh) {
-        const flicker = 0.22 + 0.18 * Math.sin(this.mPhase[i] * 2);
-        batch.drawQuad('soft_circle', x, y, sz, sz, 0, 1.0, 0.65, 0.36, flicker);
-      } else {
-        const flicker = 0.16 + 0.16 * Math.sin(this.mPhase[i] * 1.5);
-        batch.drawQuad('soft_circle', x, y, sz * 1.3, sz * 1.3, 0, 0.86, 0.94, 0.78, flicker);
+      const sub = this.mSub[i];
+      const ph = this.mPhase[i];
+
+      switch (group) {
+        case 0: {
+          // r_Well, AP, AT: drifting cavern dust & water-drip glints
+          if (sub === 1) {
+            const isCrypt = biomeId === 'AT';
+            batch.drawQuad(
+              'solid_white',
+              x,
+              y,
+              2.5,
+              sz * 3.6,
+              0,
+              isCrypt ? 0.88 : 0.72,
+              isCrypt ? 0.86 : 0.92,
+              isCrypt ? 0.72 : 1.0,
+              0.3,
+            );
+          } else {
+            const a = 0.14 + 0.12 * Math.sin(ph);
+            batch.drawQuad('soft_circle', x, y, sz, sz, 0, 0.76, 0.82, 0.86, a);
+          }
+          break;
+        }
+        case 1: {
+          // AN, AK: fireflies & drifting autumn amber leaves
+          const isAmber = biomeId === 'AK';
+          if (sub === 1 && (isAmber || i % 4 === 1)) {
+            const r = isAmber ? 1.0 : 0.68;
+            const g = isAmber ? (i % 3 === 0 ? 0.44 : 0.68) : 0.84;
+            const b = isAmber ? 0.18 : 0.56;
+            batch.drawQuad('autumn_leaf', x, y, sz, sz, ph * 1.4, r, g, b, isAmber ? 0.72 : 0.42);
+          } else {
+            const pulse = 0.24 + 0.36 * Math.pow(0.5 + 0.5 * Math.sin(ph * 1.8), 2);
+            batch.drawQuad('soft_circle', x, y, sz * 1.5, sz * 1.5, 0, 1.0, isAmber ? 0.82 : 0.94, isAmber ? 0.38 : 0.52, pulse);
+            if (pulse > 0.46 && weatherLights < 4 && i % 16 === 0) {
+              lights.drawLight(x, y, 110, 1.0, 0.88, 0.44, pulse * 0.45);
+              weatherLights++;
+            }
+          }
+          break;
+        }
+        case 2: {
+          // AH, AD, AL: slanted rain streaks & harbor/fen mist
+          const isMire = biomeId === 'AL';
+          if (sub === 1) {
+            const r = isMire ? 0.56 : 0.68;
+            const g = isMire ? 0.46 : 0.78;
+            const b = isMire ? 0.78 : 0.88;
+            batch.drawQuad('par_mist', x, y, sz * 2.2, sz * 0.8, 0, r, g, b, 0.13);
+          } else {
+            const r = isMire ? 0.72 : 0.74;
+            const g = isMire ? 0.68 : 0.86;
+            const b = isMire ? 0.98 : 0.98;
+            batch.drawQuad('solid_white', x, y, 2.5, sz * 5.0, 0.26, r, g, b, 0.28);
+          }
+          break;
+        }
+        case 3: {
+          // AB: rising luminous bog spores & tiny floating bubbles
+          if (sub === 1) {
+            const wob = 1 + Math.sin(ph * 2.4) * 0.1;
+            batch.drawQuad('prop_bubble', x, y, sz * wob, sz / wob, 0, 0.78, 1.0, 0.88, 0.54);
+          } else {
+            const glow = 0.24 + 0.28 * Math.sin(ph * 1.9);
+            batch.drawQuad('soft_circle', x, y, sz * 1.4, sz * 1.4, 0, 0.64, 1.0, 0.54, Math.max(0.1, glow));
+            if (glow > 0.4 && weatherLights < 4 && i % 18 === 0) {
+              lights.drawLight(x, y, 115, 0.58, 1.0, 0.48, 0.36);
+              weatherLights++;
+            }
+          }
+          break;
+        }
+        case 4: {
+          // AG: swirling gray ash & glowing orange cinders
+          if (sub === 1) {
+            const flick = 0.36 + 0.38 * Math.abs(Math.sin(ph * 2.6));
+            batch.drawQuad('soft_circle', x, y, sz * 1.35, sz * 1.35, 0, 1.0, 0.54, 0.18, flick);
+            if (flick > 0.58 && weatherLights < 4 && i % 16 === 0) {
+              lights.drawLight(x, y, 110, 1.0, 0.52, 0.2, 0.36);
+              weatherLights++;
+            }
+          } else {
+            batch.drawQuad('autumn_leaf', x, y, sz, sz * 0.8, ph * 2.2, 0.72, 0.7, 0.76, 0.34);
+          }
+          break;
+        }
+        case 5: {
+          // AE: twinkling silver star-motes
+          const twinkle = Math.pow(0.5 + 0.5 * Math.sin(ph * 2.4), 3);
+          const a = 0.18 + twinkle * 0.66;
+          if (sub === 1) {
+            batch.drawQuad('pickup_spark', x, y, sz * (0.8 + twinkle * 0.5), sz * (0.8 + twinkle * 0.5), ph * 0.5, 0.84, 0.94, 1.0, a);
+          } else {
+            batch.drawQuad('soft_circle', x, y, sz * 1.3, sz * 1.3, 0, 0.78, 0.92, 1.0, a * 0.85);
+          }
+          break;
+        }
+        case 6: {
+          // AF, AW: floating silk threads & porcelain/cobweb motes
+          const isAtelier = biomeId === 'AF';
+          if (sub === 1) {
+            const swayRot = 0.18 + Math.sin(ph * 1.3) * 0.26;
+            batch.drawQuad('solid_white', x, y, 2.2, sz * 2.4, swayRot, 0.96, isAtelier ? 0.88 : 0.9, isAtelier ? 0.94 : 0.82, 0.32);
+          } else {
+            const a = 0.18 + 0.2 * Math.sin(ph * 1.6);
+            batch.drawQuad('soft_circle', x, y, sz * 1.25, sz * 1.25, 0, 0.98, isAtelier ? 0.82 : 0.86, isAtelier ? 0.88 : 0.68, a);
+          }
+          break;
+        }
+        case 7:
+        default: {
+          // AU, AC_AQ: dark crimson thorn petals & golden spire embers
+          if (sub === 1) {
+            const flick = 0.34 + 0.38 * Math.abs(Math.sin(ph * 2.5));
+            batch.drawQuad('soft_circle', x, y, sz * 1.35, sz * 1.35, 0, 1.0, 0.8, 0.34, flick);
+            if (flick > 0.56 && weatherLights < 4 && i % 16 === 0) {
+              lights.drawLight(x, y, 120, 1.0, 0.74, 0.32, 0.38);
+              weatherLights++;
+            }
+          } else {
+            batch.drawQuad('autumn_leaf', x, y, sz, sz, ph * 1.9, 0.84, 0.18, 0.28, 0.72);
+          }
+          break;
+        }
       }
     }
 

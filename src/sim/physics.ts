@@ -240,6 +240,7 @@ function stepMatchstickSlingshot(
       p.jumpBufferTicks = 0;
       p.coyoteTicks = 0;
       p.jumpCutApplied = false;
+      p.hoverJumpFixTicks = PHYSICS.HOVER_JUMP_FIX_TICKS;
       p.stamina = PHYSICS.STAMINA_MAX;
       p.hoverTicksLeft = getMaxHoverTicks(state, hoverBonusTicks);
       p.hoverDelayTicks = PHYSICS.HOVER_DELAY_TICKS;
@@ -612,6 +613,7 @@ export function stepPlayerPhysics(state: SimState, room: RoomDef, input: InputFr
         !p.grounded &&
         p.onWallDir !== 0 &&
         p.hoverJumpFixTicks <= 0 &&
+        p.slingshotFloatTicks <= 0 &&
         (p.stamina > 0 || p.abilities.endless_climb) &&
         (input.moveY < 0 ||
           input.moveX === p.onWallDir ||

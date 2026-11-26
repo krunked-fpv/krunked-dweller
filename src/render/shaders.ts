@@ -1,14 +1,15 @@
 /**
- * Krunked Dweller — GLSL ES 3.00 Storybook Shaders
+ * Krunked Dweller — GLSL ES 3.00 Dark Fairy-Tale Storybook Shaders
  *
  * 1. World Sprite Batch Shader:
  *    Linear sampling, per-quad RGBA tint, crisp sh_flash hit-flash,
- *    and sh_outline dark ink / golden / crimson rim highlight.
+ *    and smooth 8-tap sh_outline dark ink / golden / crimson rim highlight.
  * 2. Additive Lightmap Stamp Shader:
- *    Renders warm volumetric radial lights into the offscreen twilight lightmap FBO.
- * 3. Storybook Post / Vignette Composite Shader:
- *    Multiplies world scene by twilight lightmap, lifts over-bright candlelight bloom,
- *    and applies subtle sh_fov gothic storybook vignette.
+ *    Renders smooth dithered volumetric radial lights into the twilight lightmap FBO.
+ * 3. Storybook Post / Atmospheric Composite Shader:
+ *    Multiplies world scene by smooth twilight lightmap, applies warm-amber
+ *    candlelight bloom + cool abyssal teal shadow grading, interleaved gradient
+ *    noise dithering (eliminates 8-bit dark halo Mach banding!), and sh_fov vignette.
  */
 
 export const WORLD_VERT_SRC = `#version 300 es
@@ -51,22 +52,22 @@ void main() {
   float alpha = sampled.a * vColor.a;
 
   // Optional crisp 4-neighbor rim outline (sh_outline)
-  if (vEffects.y > 0.01 && sampled.a < 0.5) {
-    float stepPx = 1.75;
+  if (vEffects.y > 0.01 && sampled.a < 0.45) {
+    float stepPx = 1.85;
     float nA = max(
       max(texture(uTex, vUv + vec2(uTexelSize.x * stepPx, 0.0)).a,
           texture(uTex, vUv - vec2(uTexelSize.x * stepPx, 0.0)).a),
       max(texture(uTex, vUv + vec2(0.0, uTexelSize.y * stepPx)).a,
           texture(uTex, vUv - vec2(0.0, uTexelSize.y * stepPx)).a)
     );
-    if (nA > 0.45) {
-      vec3 rimCol = vec3(0.05, 0.04, 0.08);
+    if (nA > 0.48) {
+      vec3 rimCol = vec3(0.04, 0.04, 0.07);
       if (vEffects.z > 1.5) {
-        rimCol = vec3(0.98, 0.28, 0.34);
+        rimCol = vec3(0.98, 0.30, 0.36);
       } else if (vEffects.z > 0.5) {
-        rimCol = vec3(1.0, 0.85, 0.48);
+        rimCol = vec3(1.0, 0.87, 0.52);
       }
-      outColor = vec4(rimCol, vColor.a * vEffects.y);
+      outColor = vec4(rimCol, vColor.a * vEffects.y * 0.92);
       return;
     }
   }
@@ -116,8 +117,14 @@ uniform sampler2D uLightTex;
 out vec4 outColor;
 
 void main() {
+  // Pure smooth analytical falloff multiplied by pre-baked radial texture for zero Mach rings
+  vec2 d = vUv * 2.0 - 1.0;
+  float r2 = dot(d, d);
+  if (r2 >= 1.0) discard;
+  float smoothFalloff = pow(1.0 - r2, 2.35);
   vec4 mask = texture(uLightTex, vUv);
-  vec3 contrib = vColor.rgb * mask.rgb * (mask.a * vColor.a);
+  float weight = mix(smoothFalloff, mask.a, 0.35) * vColor.a;
+  vec3 contrib = vColor.rgb * weight;
   outColor = vec4(contrib, 1.0);
 }
 `;
@@ -154,32 +161,56 @@ uniform float uPhotosensitive;
 
 out vec4 outColor;
 
+// Interleaved gradient noise for invisible triangular PDF dithering (eliminates 8-bit dark sky & light halo banding)
+float ign(vec2 p) {
+  vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
+  return fract(magic.z * fract(dot(p, magic.xy)));
+}
+
 void main() {
   vec4 scene = texture(uSceneTex, vUv);
-  vec3 light = texture(uLightTex, vUv).rgb;
 
-  // Preserve atmospheric moonlit storybook readability even in deep abysses
-  vec3 lit = scene.rgb * clamp(light, vec3(0.28, 0.29, 0.36), vec3(1.88));
+  // Soft 5-tap blur on half-res lightmap so light pools feel velvety and painterly
+  vec2 lTexel = 1.0 / vec2(textureSize(uLightTex, 0));
+  vec3 light = texture(uLightTex, vUv).rgb * 0.44;
+  light += texture(uLightTex, vUv + vec2( lTexel.x,  lTexel.y)).rgb * 0.14;
+  light += texture(uLightTex, vUv + vec2(-lTexel.x,  lTexel.y)).rgb * 0.14;
+  light += texture(uLightTex, vUv + vec2( lTexel.x, -lTexel.y)).rgb * 0.14;
+  light += texture(uLightTex, vUv + vec2(-lTexel.x, -lTexel.y)).rgb * 0.14;
 
-  // Soft warm bloom lift where candlelight intensity exceeds 1.0
-  vec3 excess = max(light - vec3(1.0), vec3(0.0));
-  lit += excess * (0.22 * uWarmBloom) * (0.35 + scene.rgb * 0.65);
+  // Deep atmospheric darkness floor with subtle cool teal-slate shadow bias
+  vec3 clampedLight = clamp(light, vec3(0.24, 0.27, 0.34), vec3(1.85));
+  vec3 lit = scene.rgb * clampedLight;
 
-  // sh_fov gothic storybook vignette
-  vec2 centered = (vUv - 0.5) * vec2(1.18, 1.05);
+  // Warm painterly candlelight bloom lift where light exceeds ambient
+  vec3 excess = max(light - vec3(0.92), vec3(0.0));
+  lit += excess * (0.24 * uWarmBloom) * (0.28 + scene.rgb * 0.72);
+
+  // Subtle cool-shadow / warm-highlight split tone for storybook depth
+  float luma = dot(lit, vec3(0.299, 0.587, 0.114));
+  vec3 coolShadow = vec3(0.006, 0.015, 0.022) * (1.0 - smoothstep(0.0, 0.45, luma));
+  lit += coolShadow;
+
+  // Soft sh_fov gothic storybook vignette
+  vec2 centered = (vUv - 0.5) * vec2(1.16, 1.06);
   float distSq = dot(centered, centered);
-  float vig = smoothstep(0.24, 0.92, distSq) * uVignetteStrength;
+  float vig = smoothstep(0.22, 0.96, distSq) * uVignetteStrength;
   lit *= (1.0 - vig);
 
-  // Subtle crimson vignette pulse on player damage (clamped if photosensitive)
+  // Subtle crimson pulse on player damage (clamped in photosensitive mode)
   float dmg = uDamageFlash * (1.0 - uPhotosensitive * 0.72);
   if (dmg > 0.005) {
-    float edge = smoothstep(0.12, 0.78, distSq);
-    lit = mix(lit, vec3(0.68, 0.12, 0.16), edge * dmg * 0.55);
+    float edge = smoothstep(0.14, 0.80, distSq);
+    lit = mix(lit, vec3(0.72, 0.12, 0.16), edge * dmg * 0.55);
   }
 
-  // Gentle storybook warm-shadow tone curve
-  lit = pow(max(lit, vec3(0.0)), vec3(0.97, 0.98, 1.0));
+  // Smooth filmic-leaning storybook contrast curve (rich blacks, luminous amber)
+  lit = pow(max(lit, vec3(0.0)), vec3(0.96, 0.97, 0.99));
+
+  // Dither before 8-bit quantization to completely eliminate gradient & lightmap banding
+  float n = (ign(gl_FragCoord.xy) + ign(gl_FragCoord.xy + vec2(17.0, 31.0)) - 1.0) / 255.0;
+  lit += vec3(n);
+
   outColor = vec4(clamp(lit, 0.0, 1.0), 1.0);
 }
 `;

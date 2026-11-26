@@ -38,7 +38,7 @@ import {
 } from '../assets/CustomPackLoader.ts';
 import { createStorybookAtlas, type StorybookAtlas } from '../assets/ProceduralStorybookAtlas.ts';
 import { AudioEngine } from '../audio/AudioEngine.ts';
-import { InputManager } from '../input/InputManager.ts';
+import { InputManager, type UiNavState } from '../input/InputManager.ts';
 import { ParticlesAndDecals } from '../render/ParticlesAndDecals.ts';
 import { WebGL2Renderer } from '../render/WebGL2Renderer.ts';
 import { hashSimState } from '../sim/hash.ts';
@@ -131,7 +131,13 @@ export class GameApp {
     });
     this.prevSnapshot = captureSimSnapshot(this.state);
 
-    // Mount UI views
+    // Mount UI views with tactile audio feedback & full gamepad navigation
+    const uiAudioCues = {
+      onMove: () => this.audio.playUiCue('move'),
+      onConfirm: () => this.audio.playUiCue('confirm'),
+      onCancel: () => this.audio.playUiCue('cancel'),
+    };
+
     this.hud = new HudOverlay(uiRoot);
     this.menus = new MenuViews(uiRoot, {
       onContinue: () => this.continueFromSave(),
@@ -169,6 +175,7 @@ export class GameApp {
       },
       onStartBossRush: (bossId) => this.launchBossRush(bossId),
       onStartTimeTrial: (trialId) => this.launchTimeTrial(trialId),
+      audioCues: uiAudioCues,
     });
 
     this.saveTentModal = new SaveTentModal(uiRoot, {
@@ -203,6 +210,7 @@ export class GameApp {
         this.persistCampaignSave();
         this.state.screen = 'PLAYING';
       },
+      audioCues: uiAudioCues,
     });
 
     this.mapView = new KingdomMapView(uiRoot, {
@@ -218,6 +226,7 @@ export class GameApp {
       onClose: () => {
         this.state.screen = 'PLAYING';
       },
+      audioCues: uiAudioCues,
     });
 
     this.debugDrawer = new DebugDrawer(uiRoot);
@@ -225,6 +234,22 @@ export class GameApp {
     this.debugDrawer.bindBridge(bridge);
     if (typeof window !== 'undefined') {
       window.__KRUNKED_DEBUG__ = bridge;
+      (window as Window & { __KRUNKED_UI_TEST__?: unknown }).__KRUNKED_UI_TEST__ = {
+        pushNav: (nav: Partial<UiNavState>) => this.input.pushSyntheticUiNav(nav),
+        getFocusedId: () => {
+          if (this.state.screen === 'SAVE_TENT') return this.saveTentModal.getFocusedId();
+          if (this.state.screen === 'MAP') return this.mapView.getFocusedId();
+          return this.menus.getFocusedId();
+        },
+        getDevice: () => ({
+          activeDevice: this.input.getActiveDevice(),
+          gamepadStyle: this.input.getGamepadStyle(),
+          gamepadConnected: this.input.isGamepadConnected(),
+        }),
+        getTentTab: () => this.saveTentModal.getActiveTab(),
+        getMapZone: () => this.mapView.getFocusZone(),
+        getSettings: () => this.settings,
+      };
     }
 
     // Listen for live AssetRegistry changes
@@ -285,6 +310,7 @@ export class GameApp {
     this.debugDrawer.dispose();
     if (typeof window !== 'undefined' && window.__KRUNKED_DEBUG__) {
       delete window.__KRUNKED_DEBUG__;
+      delete (window as Window & { __KRUNKED_UI_TEST__?: unknown }).__KRUNKED_UI_TEST__;
     }
   }
 
@@ -332,21 +358,37 @@ export class GameApp {
       }
     } else {
       this.accumulatorSec = 0;
-      const ui = this.input.consumeUiOnly();
-      if (ui.debugTogglePressed) {
+      const nav = this.input.consumeUiNav();
+      if (nav.debugTogglePressed) {
         this.debugDrawer.toggle();
       }
-      if (ui.pausePressed) {
-        if (this.state.screen === 'PAUSE' && this.menus.isOptionsFromTitle()) {
-          this.state.screen = 'TITLE';
-        } else if (this.state.screen === 'PAUSE' || this.state.screen === 'SAVE_TENT' || this.state.screen === 'MAP') {
+      if (!this.input.isCapturingKey()) {
+        if (nav.pausePressed && !nav.cancel) {
+          if (this.state.screen === 'PAUSE' && this.menus.isOptionsFromTitle()) {
+            this.state.screen = 'TITLE';
+          } else if (
+            this.state.screen === 'PAUSE' ||
+            this.state.screen === 'SAVE_TENT' ||
+            this.state.screen === 'MAP'
+          ) {
+            this.state.screen = 'PLAYING';
+          } else if (
+            this.state.screen === 'BOSS_RUSH_SELECT' ||
+            this.state.screen === 'TIME_TRIAL_SELECT'
+          ) {
+            this.state.screen = 'TITLE';
+          }
+          this.audio.playUiCue('cancel');
+        } else if (nav.mapPressed && this.state.screen === 'MAP') {
           this.state.screen = 'PLAYING';
-        } else if (this.state.screen === 'BOSS_RUSH_SELECT' || this.state.screen === 'TIME_TRIAL_SELECT') {
-          this.state.screen = 'TITLE';
+          this.audio.playUiCue('cancel');
+        } else if (this.state.screen === 'SAVE_TENT') {
+          this.saveTentModal.handleNav(this.state, nav);
+        } else if (this.state.screen === 'MAP') {
+          this.mapView.handleNav(this.state, nav, frameDtSec);
+        } else {
+          this.menus.handleNav(this.state, nav);
         }
-      }
-      if (ui.mapPressed && this.state.screen === 'MAP') {
-        this.state.screen = 'PLAYING';
       }
     }
 
@@ -384,12 +426,21 @@ export class GameApp {
       this.settings.render,
     );
 
-    // 4. Sync UI layers
+    // 4. Sync UI layers with active input device & controller glyph style
+    const activeDevice = this.input.getActiveDevice();
+    const gamepadStyle = this.input.getGamepadStyle();
     const pScreen = this.renderer.worldToScreen(this.state.player.x, this.state.player.y - 148);
-    this.hud.update(this.state, this.settings.keyBindings, pScreen, renderDt);
-    this.menus.update(this.state, this.settings, this.saveManager.loadSave(), this.buildPackStatus());
-    this.saveTentModal.update(this.state);
-    this.mapView.update(this.state);
+    this.hud.update(this.state, this.settings.keyBindings, pScreen, renderDt, activeDevice, gamepadStyle);
+    this.menus.update(
+      this.state,
+      this.settings,
+      this.saveManager.loadSave(),
+      this.buildPackStatus(),
+      activeDevice,
+      gamepadStyle,
+    );
+    this.saveTentModal.update(this.state, activeDevice, gamepadStyle);
+    this.mapView.update(this.state, activeDevice, gamepadStyle);
     this.debugDrawer.update(this.state);
   };
 

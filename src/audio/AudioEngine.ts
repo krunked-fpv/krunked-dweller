@@ -829,6 +829,63 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * Subtle tactile gothic celesta/parchment cue for menu & controller navigation.
+   */
+  public playUiCue(kind: 'move' | 'confirm' | 'cancel' | 'tab'): void {
+    if (this.disposed || this.settings.muted || !this.unlocked || !this.ctx || !this.sfxGain) {
+      return;
+    }
+    const ctx = this.ctx;
+    if (ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    if (kind === 'move') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(640, now + 0.045);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.055);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.06);
+    } else if (kind === 'confirm') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, now); // D5
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.09); // A5
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else if (kind === 'cancel') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.exponentialRampToValueAtTime(293.66, now + 0.09);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.exponentialRampToValueAtTime(784, now + 0.06);
+      gain.gain.setValueAtTime(0.075, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.09);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+    osc.onended = () => disconnectSafe(osc, gain);
+  }
+
   // --------------------------------------------------------------------------
   // Custom Pack URL Resolution & AudioBuffer Fetch/Decode Cache
   // --------------------------------------------------------------------------

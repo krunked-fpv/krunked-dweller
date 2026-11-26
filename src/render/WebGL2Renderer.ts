@@ -1,16 +1,18 @@
 /**
- * Krunked Dweller — High-DPI Batched WebGL2 Gothic Storybook Renderer
+ * Krunked Dweller — High-DPI Batched WebGL2 Dark Fairy-Tale Storybook Renderer
  *
  * Features:
  * - Zero-GC pre-allocated Float32Array vertex batching (4096 quads/batch).
- * - Multi-pass FBO lighting pipeline: Scene FBO -> Half-Res Additive Lightmap FBO
- *   -> Storybook Composite + Warm Candlelight Bloom + sh_fov Vignette.
- * - Parallax moonlit sky, crooked cathedral spires, gnarled woods, drifting mist.
- * - Frustum-culled biome-tinted gouache tiles, articulated rigs, zero-GC particles.
+ * - Multi-pass FBO lighting pipeline: Scene FBO -> Half-Res Smooth Additive Lightmap FBO
+ *   -> Dithered Storybook Composite + Warm Candlelight Bloom + sh_fov Vignette.
+ * - Bespoke 15-biome painterly parallax environments: volumetric moonlight shafts,
+ *   recessed gothic masonry vaults, crooked evergreen pines, ancient forest trunks,
+ *   ruined catacomb arches, stained glass cathedrals, bog stilt huts, drifting mist.
+ * - Sculpted moonlit bevel autotiling + swaying foreground grass blades & ceiling vines.
  * - Live Dual-Mode Custom Pack texture upload & instant Built-In fallback.
  * - Linear snapshot interpolation (prevSnapshot -> currState) supporting 30/60/120 FPS
  *   and classicSnap60 pixel-locked mode.
- * - Bulletproof Canvas2D fallback when WebGL2 is unavailable in headless environments.
+ * - Bulletproof Canvas2D fallback when WebGL2 is unavailable.
  */
 
 import {
@@ -48,16 +50,16 @@ const LIGHT_FLOATS_PER_VERT = 8; // x, y, u, v, r, g, b, a
 const LIGHT_FLOATS_PER_QUAD = LIGHT_FLOATS_PER_VERT * 4;
 
 const FALLBACK_PALETTE: BiomePalette = {
-  skyTop: '#0d0c18',
-  skyBottom: '#231e34',
-  fogColor: '#362f48',
-  farLayer: '#191627',
-  midLayer: '#242033',
-  tileFill: '#6e6c78',
-  tileHighlight: '#a59f94',
-  tileInk: '#120e18',
-  accentGlow: '#f2a442',
-  ambientLight: [0.34, 0.32, 0.44, 1.0],
+  skyTop: '#070b12',
+  skyBottom: '#13202d',
+  fogColor: '#1d3240',
+  farLayer: '#0e1722',
+  midLayer: '#162533',
+  tileFill: '#2c3645',
+  tileHighlight: '#6b7e94',
+  tileInk: '#07090f',
+  accentGlow: '#f2b866',
+  ambientLight: [0.18, 0.22, 0.30, 1.0],
 };
 
 function lerp(a: number, b: number, t: number): number {
@@ -109,7 +111,7 @@ export class WebGL2Renderer {
   private atlasTex: WebGLTexture | null = null;
   private lightStampTex: WebGLTexture | null = null;
   private activeTex: WebGLTexture | null = null;
-  private activeTexW = 2048;
+  private activeTexW = 4096;
   private activeTexH = 2048;
   private readonly customGlTextures = new WeakMap<object, { tex: WebGLTexture; w: number; h: number }>();
 
@@ -134,7 +136,6 @@ export class WebGL2Renderer {
   private worldToFbScaleX = 0.5;
   private worldToFbScaleY = 0.5;
 
-  // Reusable context wrapper bound once (zero per-frame closure allocations!)
   private readonly rigContext: RigDrawContext;
 
   constructor(canvas: HTMLCanvasElement, atlas: StorybookAtlas, registry: AssetRegistry = assetRegistry) {
@@ -182,7 +183,6 @@ export class WebGL2Renderer {
       this.gl = null;
     }
 
-    // Graceful Canvas2D fallback (zero crash in headless or software environments)
     this.isWebGL = false;
     this.ctx2d = this.canvas.getContext('2d');
   }
@@ -205,7 +205,6 @@ export class WebGL2Renderer {
     this.uPostDamage = gl.getUniformLocation(this.postProg, 'uDamageFlash');
     this.uPostPhoto = gl.getUniformLocation(this.postProg, 'uPhotosensitive');
 
-    // Shared quad index layout
     const worldIndices = new Uint16Array(MAX_QUADS * 6);
     for (let i = 0; i < MAX_QUADS; i++) {
       const vi = i * 4;
@@ -237,7 +236,6 @@ export class WebGL2Renderer {
     gl.enableVertexAttribArray(3);
     gl.vertexAttribPointer(3, 3, gl.FLOAT, false, stride, 32);
 
-    // Light batch VAO
     const lightIndices = new Uint16Array(MAX_LIGHTS * 6);
     for (let i = 0; i < MAX_LIGHTS; i++) {
       const vi = i * 4;
@@ -267,11 +265,9 @@ export class WebGL2Renderer {
     gl.enableVertexAttribArray(2);
     gl.vertexAttribPointer(2, 4, gl.FLOAT, false, lStride, 16);
 
-    // Empty VAO for fullscreen triangle post shader
     this.postVao = gl.createVertexArray();
     gl.bindVertexArray(null);
 
-    // Upload pre-baked Storybook Atlas & Lightmap Stamp ONCE
     if (this.atlas.atlasCanvas) {
       this.atlasTex = this.uploadCanvasTexture(gl, this.atlas.atlasCanvas);
       this.activeTex = this.atlasTex;
@@ -362,7 +358,6 @@ export class WebGL2Renderer {
     return { left: this.viewLeft, top: this.viewTop, width: this.viewW, height: this.viewH };
   }
 
-  /** Projects a world coordinate into CSS pixels for DOM overlays (e.g. Heal Ring). */
   public worldToScreen(wx: number, wy: number): { x: number; y: number } {
     const sx = ((wx - this.viewLeft) / this.viewW) * this.cssWidth;
     const sy = ((wy - this.viewTop) / this.viewH) * this.cssHeight;
@@ -388,7 +383,6 @@ export class WebGL2Renderer {
     const biome = getBiome(state.biomeId);
     const palette = biome?.palette ?? FALLBACK_PALETTE;
 
-    // Camera interpolation + shake + zoom
     let camX = lerp(prevSnapshot.cameraX, state.cameraX, alpha);
     let camY = lerp(prevSnapshot.cameraY, state.cameraY, alpha);
     if (state.screenShakeTicks > 0 && state.assist.screenShake > 0) {
@@ -406,7 +400,6 @@ export class WebGL2Renderer {
     this.viewH = PHYSICS.CAMERA_H / zoom;
     this.viewW = this.viewH * aspect;
 
-    // On viewports narrower than 16:9, adapt horizontal framing so Cinder never clips at room edges
     if (room && this.viewW < PHYSICS.CAMERA_W / zoom - 8) {
       const roomW = room.cols * PHYSICS.TILE_SIZE;
       const px = lerp(prevSnapshot.playerX, state.player.x, alpha);
@@ -425,7 +418,6 @@ export class WebGL2Renderer {
       }
     }
 
-    // Locked contract (#8): state.cameraX / cameraY are viewport CENTER in world pixels
     this.viewLeft = camX - this.viewW * 0.5;
     this.viewTop = camY - this.viewH * 0.5;
     this.worldToFbScaleX = this.fbWidth / this.viewW;
@@ -454,22 +446,20 @@ export class WebGL2Renderer {
     this.activeTexW = this.atlas.width;
     this.activeTexH = this.atlas.height;
 
-    // ------------------------------------------------------------------------
     // PASS 1: Render World Scene into Scene FBO
-    // ------------------------------------------------------------------------
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
     gl.viewport(0, 0, this.fbWidth, this.fbHeight);
-    const [skyR, skyG, skyB] = parseHexRgb(palette.skyTop, [0.06, 0.05, 0.11]);
+    const [skyR, skyG, skyB] = parseHexRgb(palette.skyTop, [0.04, 0.06, 0.09]);
     gl.clearColor(skyR, skyG, skyB, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-    // 1. Parallax moonlit gothic backdrop (screen-aligned quads)
+    // 1. Bespoke 15-Biome Atmospheric Parallax Backdrop
     this.drawBackdrop(palette, state.biomeId, timeSec);
 
-    // 2. Frustum-culled Room Tiles
+    // 2. Frustum-culled Room Tiles + Sculpted Moonlit Bevels + Back Foliage
     if (room) {
       this.drawRoomTiles(state, room, palette, timeSec);
     }
@@ -480,32 +470,33 @@ export class WebGL2Renderer {
     // 4. Articulated Rigs, Props, Pickups, Bosses, Cinder, Vessels, Projectiles
     this.rigRenderer.renderRoomEntities(this.rigContext, state, prev, room, alpha, timeSec);
 
-    // 5. Foreground Particles & Biome Weather Motes
+    // 5. Subtle Foreground Swaying Grass Silhouettes (frames bottom terrain organically)
+    if (room) {
+      this.drawForegroundFoliage(room, palette, state.biomeId, timeSec);
+    }
+
+    // 6. Foreground Particles & Biome Weather Motes
     particles.renderParticlesAndWeather(this.rigContext, this.rigContext, this.atlas, state.biomeId);
 
-    // Flush remaining world quads
     this.flushWorldBatch(gl);
 
-    // ------------------------------------------------------------------------
-    // PASS 2: Render Additive Twilight Lightmap into Half-Res Light FBO
-    // ------------------------------------------------------------------------
+    // PASS 2: Render Smooth Additive Twilight Lightmap into Half-Res Light FBO
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.lightFbo);
     gl.viewport(0, 0, this.lightWidth, this.lightHeight);
 
-    const darkness = room?.darknessLevel ?? 0.42;
+    const darkness = room?.darknessLevel ?? 0.48;
     const amb = palette.ambientLight;
-    // Scale ambient light smoothly with room darknessLevel while keeping crisp gothic silhouette & platform readability
-    const ambScale = Math.max(0.45, 1.15 - darkness * 0.55);
+    const ambScale = Math.max(0.42, 1.08 - darkness * 0.56);
     gl.clearColor(
-      Math.min(0.95, Math.max(0.32, amb[0] * ambScale + 0.22)),
-      Math.min(0.95, Math.max(0.33, amb[1] * ambScale + 0.23)),
-      Math.min(0.98, Math.max(0.42, amb[2] * ambScale + 0.3)),
+      Math.min(0.92, Math.max(0.28, amb[0] * ambScale + 0.22)),
+      Math.min(0.92, Math.max(0.32, amb[1] * ambScale + 0.25)),
+      Math.min(0.96, Math.max(0.38, amb[2] * ambScale + 0.31)),
       1.0,
     );
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     if (this.lightQuadCount > 0 && this.lightProg && this.lightStampTex) {
-      gl.blendFunc(gl.ONE, gl.ONE); // Pure additive lighting
+      gl.blendFunc(gl.ONE, gl.ONE);
       gl.useProgram(this.lightProg);
       gl.uniform2f(this.uLightRes, this.lightWidth, this.lightHeight);
       gl.activeTexture(gl.TEXTURE0);
@@ -522,9 +513,7 @@ export class WebGL2Renderer {
       gl.drawElements(gl.TRIANGLES, this.lightQuadCount * 6, gl.UNSIGNED_SHORT, 0);
     }
 
-    // ------------------------------------------------------------------------
-    // PASS 3: Composite Scene + Lightmap + Candlelight Bloom + sh_fov Vignette
-    // ------------------------------------------------------------------------
+    // PASS 3: Dithered Atmospheric Composite + Warm Candlelight Bloom + sh_fov Vignette
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.fbWidth, this.fbHeight);
     gl.disable(gl.BLEND);
@@ -539,7 +528,7 @@ export class WebGL2Renderer {
     gl.uniform1i(this.uPostLight, 1);
 
     const dmgPulse = state.player.hurtInvulnTicks > 34 ? (state.player.hurtInvulnTicks - 34) / 14 : 0;
-    gl.uniform1f(this.uPostVignette, 0.36 + darkness * 0.24);
+    gl.uniform1f(this.uPostVignette, 0.34 + darkness * 0.26);
     gl.uniform1f(this.uPostBloom, state.assist.photosensitiveMode ? 0.35 : 1.0);
     gl.uniform1f(this.uPostDamage, dmgPulse);
     gl.uniform1f(this.uPostPhoto, state.assist.photosensitiveMode ? 1.0 : 0.0);
@@ -550,22 +539,23 @@ export class WebGL2Renderer {
   }
 
   // ==========================================================================
-  // BACKDROP PARALLAX & FRUSTUM-CULLED ROOM TILES
+  // BESPOKE 15-BIOME PAINTERLY PARALLAX BACKDROPS
   // ==========================================================================
 
   private drawBackdrop(palette: BiomePalette, biomeId: BiomeId, timeSec: number): void {
-    const [topR, topG, topB] = parseHexRgb(palette.skyTop, [0.06, 0.06, 0.12]);
-    const [botR, botG, botB] = parseHexRgb(palette.skyBottom, [0.16, 0.14, 0.24]);
-    const [farR, farG, farB] = parseHexRgb(palette.farLayer, [0.12, 0.11, 0.19]);
-    const [midR, midG, midB] = parseHexRgb(palette.midLayer, [0.18, 0.17, 0.27]);
-    const [fogR, fogG, fogB] = parseHexRgb(palette.fogColor, [0.28, 0.25, 0.38]);
+    const [topR, topG, topB] = parseHexRgb(palette.skyTop, [0.04, 0.06, 0.1]);
+    const [botR, botG, botB] = parseHexRgb(palette.skyBottom, [0.11, 0.17, 0.24]);
+    const [farR, farG, farB] = parseHexRgb(palette.farLayer, [0.08, 0.12, 0.18]);
+    const [midR, midG, midB] = parseHexRgb(palette.midLayer, [0.13, 0.19, 0.25]);
+    const [fogR, fogG, fogB] = parseHexRgb(palette.fogColor, [0.18, 0.28, 0.34]);
     const [accR, accG, accB] = parseHexRgb(palette.accentGlow, [0.95, 0.72, 0.34]);
 
-    // Vertical storybook sky gradient (10 smooth horizontal strips — lifted for clear gothic silhouettes)
-    const strips = 10;
+    // 1. Deep smooth vertical storybook sky gradient (24 bands to eliminate flat steps)
+    const strips = 24;
     const stripH = this.fbHeight / strips + 2;
     for (let i = 0; i < strips; i++) {
       const t = i / (strips - 1);
+      const ease = t * t * (3 - 2 * t);
       this.pushScreenQuad(
         'solid_white',
         this.fbWidth * 0.5,
@@ -573,108 +563,184 @@ export class WebGL2Renderer {
         this.fbWidth + 4,
         stripH,
         0,
-        Math.min(1, lerp(topR, botR, t) * 1.45 + 0.05),
-        Math.min(1, lerp(topG, botG, t) * 1.45 + 0.06),
-        Math.min(1, lerp(topB, botB, t) * 1.48 + 0.09),
+        Math.min(1, lerp(topR, botR, ease) * 1.25 + 0.02),
+        Math.min(1, lerp(topG, botG, ease) * 1.28 + 0.03),
+        Math.min(1, lerp(topB, botB, ease) * 1.32 + 0.05),
         1.0,
       );
     }
 
-    // Per-biome signature celestial bodies & sky accents
-    const moonX = this.fbWidth * 0.74 - ((this.viewLeft * 0.025) % (this.fbWidth * 0.3));
-    const moonY = this.fbHeight * 0.22;
-    const moonR = Math.min(this.fbWidth, this.fbHeight) * 0.18;
+    const isSubterranean = biomeId === 'r_Well' || biomeId === 'AP' || biomeId === 'AT';
+    const isCathedral = biomeId === 'AU' || biomeId === 'AC_AQ' || biomeId === 'AF';
+    const isWoodland = biomeId === 'AN' || biomeId === 'AK' || biomeId === 'AH' || biomeId === 'AW';
+    const isWetland = biomeId === 'AB' || biomeId === 'AD' || biomeId === 'AL';
 
-    if (biomeId === 'AE') {
-      // Starwatch Spire: twinkling starfield + giant pale luminous crescent moon
-      for (let s = 0; s < 18; s++) {
+    // 2. Interior Recessed Masonry Wall for underground & keep chambers
+    if (isSubterranean || isCathedral) {
+      const bw = 280 * this.dpr;
+      const bh = 280 * this.dpr;
+      const ox = (((this.viewLeft * 0.12) % bw) + bw) % bw;
+      const oy = (((this.viewTop * 0.12) % bh) + bh) % bh;
+      const masonryKey = isCathedral ? 'par_bg_castle' : 'par_bg_masonry';
+      for (let y = -oy; y < this.fbHeight + bh; y += bh) {
+        for (let x = -ox; x < this.fbWidth + bw; x += bw) {
+          if (!this.tryDrawCustomScreenSprite(masonryKey, x + bw * 0.5, y + bh * 0.5, bw, bh, 0, false, farR * 1.8 + 0.08, farG * 1.8 + 0.1, farB * 1.9 + 0.12, 0.35)) {
+            this.pushScreenQuad('par_bg_masonry', x + bw * 0.5, y + bh * 0.5, bw, bh, 0, farR * 1.9 + 0.08, farG * 1.9 + 0.1, farB * 2.0 + 0.12, 0.34);
+          }
+        }
+      }
+    }
+
+    // 3. Celestial Bodies & Volumetric Moonlight Shafts (s_menu_well / s_cavebg look!)
+    const moonX = this.fbWidth * 0.72 - ((this.viewLeft * 0.02) % (this.fbWidth * 0.25));
+    const moonY = this.fbHeight * 0.22;
+    const moonR = Math.min(this.fbWidth, this.fbHeight) * 0.16;
+
+    if (isSubterranean) {
+      // Dramatic teal-moonlit well shafts pouring down from above!
+      const shaftSpan = this.fbWidth * 0.42;
+      const shaftOff = (((this.viewLeft * 0.08) % shaftSpan) + shaftSpan) % shaftSpan;
+      for (let i = -1; i < 4; i++) {
+        const sx = i * shaftSpan - shaftOff + this.fbWidth * 0.26;
+        const pulse = 0.85 + Math.sin(timeSec * 0.7 + i * 1.9) * 0.15;
+        const sr = biomeId === 'AT' ? 0.56 : 0.44;
+        const sg = biomeId === 'AT' ? 0.68 : 0.84;
+        const sb = biomeId === 'AT' ? 0.62 : 0.88;
+        this.pushScreenQuad('par_lightshaft', sx, this.fbHeight * 0.42, this.fbWidth * 0.34, this.fbHeight * 1.05, 0.14, sr, sg, sb, 0.28 * pulse);
+      }
+      // Subtle ambient cavernous floor mist
+      this.pushScreenQuad('par_mist', this.fbWidth * 0.5, this.fbHeight * 0.84, this.fbWidth * 1.2, this.fbHeight * 0.42, 0, fogR * 1.2, fogG * 1.4, fogB * 1.4, 0.34);
+    } else if (biomeId === 'AE') {
+      // Starwatch Spire: crisp twinkling stars + giant pale crescent moon
+      for (let s = 0; s < 26; s++) {
         const sx = ((s * 211 + 97) % 1000) * 0.001 * this.fbWidth;
         const sy = ((s * 137 + 43) % 520) * 0.001 * this.fbHeight;
-        const tw = 0.25 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(timeSec * (1.8 + (s % 4) * 0.6) + s), 2);
-        const sz = (3 + (s % 3) * 2) * this.dpr;
-        this.pushScreenQuad('soft_circle', sx, sy, sz * 2.2, sz * 2.2, 0, 0.82, 0.94, 1.0, tw);
+        const tw = 0.2 + 0.7 * Math.pow(0.5 + 0.5 * Math.sin(timeSec * (1.6 + (s % 4) * 0.5) + s), 2);
+        const sz = (2.4 + (s % 3) * 1.6) * this.dpr;
+        this.pushScreenQuad('soft_circle', sx, sy, sz * 2.2, sz * 2.2, 0, 0.84, 0.94, 1.0, tw);
       }
-      const bigR = moonR * 1.55;
-      this.pushScreenQuad('soft_circle', moonX, moonY, bigR * 3.4, bigR * 3.4, 0, 0.62, 0.86, 1.0, 0.28);
-      this.pushScreenQuad('soft_circle', moonX, moonY, bigR * 1.35, bigR * 1.35, 0, 0.92, 0.97, 1.0, 0.92);
-      // Occulting sky-colored disc carves a crisp storybook crescent
-      const skyMixR = Math.min(1, lerp(topR, botR, 0.22) * 1.45 + 0.05);
-      const skyMixG = Math.min(1, lerp(topG, botG, 0.22) * 1.45 + 0.06);
-      const skyMixB = Math.min(1, lerp(topB, botB, 0.22) * 1.48 + 0.09);
-      this.pushScreenQuad('soft_circle', moonX + bigR * 0.36, moonY - bigR * 0.14, bigR * 1.15, bigR * 1.15, 0, skyMixR, skyMixG, skyMixB, 0.95);
+      const bigR = moonR * 1.45;
+      this.pushScreenQuad('soft_circle', moonX, moonY, bigR * 3.0, bigR * 3.0, 0, 0.58, 0.82, 1.0, 0.22);
+      this.pushScreenQuad('soft_circle', moonX, moonY, bigR * 1.25, bigR * 1.25, 0, 0.94, 0.97, 1.0, 0.9);
+      const skyMixR = Math.min(1, lerp(topR, botR, 0.22) * 1.25 + 0.02);
+      const skyMixG = Math.min(1, lerp(topG, botG, 0.22) * 1.28 + 0.03);
+      const skyMixB = Math.min(1, lerp(topB, botB, 0.22) * 1.32 + 0.05);
+      this.pushScreenQuad('soft_circle', moonX + bigR * 0.35, moonY - bigR * 0.12, bigR * 1.08, bigR * 1.08, 0, skyMixR, skyMixG, skyMixB, 0.96);
     } else if (biomeId === 'AC_AQ') {
-      // Empress's Spire: ominous crimson eclipse moon with blazing corona
-      const eR = moonR * 1.35;
-      const pulse = 1 + Math.sin(timeSec * 2.4) * 0.06;
-      this.pushScreenQuad('soft_circle', moonX, moonY, eR * 3.8 * pulse, eR * 3.8 * pulse, 0, 0.96, 0.2, 0.3, 0.34);
-      this.pushScreenQuad('soft_circle', moonX, moonY, eR * 1.48 * pulse, eR * 1.48 * pulse, 0, 1.0, 0.42, 0.36, 0.92);
-      this.pushScreenQuad('soft_circle', moonX, moonY, eR * 1.12, eR * 1.12, 0, 0.08, 0.02, 0.06, 0.98);
-    } else if (biomeId === 'AK') {
-      // Amber Woods: oversized warm golden harvest moon low above the boughs
-      const hR = moonR * 1.48;
-      const hY = this.fbHeight * 0.28;
-      this.pushScreenQuad('soft_circle', moonX, hY, hR * 3.6, hR * 3.6, 0, 1.0, 0.62, 0.24, 0.3);
-      this.pushScreenQuad('soft_circle', moonX, hY, hR * 1.35, hR * 1.35, 0, 1.0, 0.84, 0.48, 0.9);
-    } else if (biomeId === 'r_Well' || biomeId === 'AP' || biomeId === 'AT') {
-      // Subterranean vaults: diffused distant shaft/oculus glow high above
-      this.pushScreenQuad('soft_circle', moonX, this.fbHeight * 0.14, moonR * 3.2, moonR * 2.1, 0, accR, accG, accB, 0.18);
-      this.pushScreenQuad('par_mist', moonX, this.fbHeight * 0.32, moonR * 2.2, this.fbHeight * 0.52, 0, fogR, fogG, fogB, 0.22);
+      // Empress's Spire: crimson eclipse moon + blazing corona
+      const eR = moonR * 1.3;
+      const pulse = 1 + Math.sin(timeSec * 2.2) * 0.05;
+      this.pushScreenQuad('soft_circle', moonX, moonY, eR * 3.4 * pulse, eR * 3.4 * pulse, 0, 0.96, 0.2, 0.3, 0.28);
+      this.pushScreenQuad('soft_circle', moonX, moonY, eR * 1.35 * pulse, eR * 1.35 * pulse, 0, 1.0, 0.42, 0.36, 0.88);
+      this.pushScreenQuad('soft_circle', moonX, moonY, eR * 1.05, eR * 1.05, 0, 0.07, 0.02, 0.05, 0.98);
     } else {
-      // Pale fairy-tale moon & soft moonlight halo in upper sky
-      this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 3.4, moonR * 3.4, 0, accR, accG, accB, 0.24);
-      this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 1.2, moonR * 1.2, 0, 0.98, 0.95, 0.86, 0.85);
+      // Pale fairy-tale moon + soft diagonal lunar ray shafts
+      this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 2.8, moonR * 2.8, 0, accR * 0.85, accG * 0.9, accB, 0.16);
+      this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 1.05, moonR * 1.05, 0, 0.96, 0.95, 0.88, 0.78);
+      this.pushScreenQuad('par_lightshaft', moonX - this.fbWidth * 0.12, this.fbHeight * 0.48, this.fbWidth * 0.28, this.fbHeight * 0.95, 0.24, 0.62, 0.82, 0.92, 0.16);
     }
 
-    // Far parallax ridge hills (0.14x)
-    const hillW = this.fbWidth * 0.55;
-    const hillH = this.fbHeight * 0.44;
-    const hillOff = (((this.viewLeft * 0.14) % hillW) + hillW) % hillW;
-    for (let x = -hillOff - hillW * 0.5; x < this.fbWidth + hillW; x += hillW * 0.92) {
-      this.pushScreenQuad('par_hill', x, this.fbHeight - hillH * 0.45, hillW, hillH, 0, farR, farG, farB, 0.95);
+    // 4. Far Parallax Depth Layer (0.14x — bespoke per biome group!)
+    if (isSubterranean) {
+      // Deep vaulted stone arches & rocky cavern ledges
+      const archSpan = this.fbWidth * 0.42;
+      const archH = this.fbHeight * 0.72;
+      const archOff = (((this.viewLeft * 0.14) % archSpan) + archSpan) % archSpan;
+      for (let x = -archOff; x < this.fbWidth + archSpan; x += archSpan) {
+        if (!this.tryDrawCustomScreenSprite('par_ruin_arch', x, this.fbHeight * 0.56, archSpan * 0.88, archH, 0, false, farR * 1.5 + 0.05, farG * 1.6 + 0.06, farB * 1.7 + 0.07, 0.65)) {
+          this.pushScreenQuad('par_ruin_arch', x, this.fbHeight * 0.56, archSpan * 0.88, archH, 0, farR * 1.45 + 0.05, farG * 1.55 + 0.06, farB * 1.65 + 0.07, 0.68);
+        }
+      }
+      const rockW = this.fbWidth * 0.36;
+      const rockOff = (((this.viewLeft * 0.2) % rockW) + rockW) % rockW;
+      for (let x = -rockOff; x < this.fbWidth + rockW; x += rockW * 0.95) {
+        this.pushScreenQuad('par_cliff_rock', x, this.fbHeight * 0.82, rockW, this.fbHeight * 0.36, 0, farR * 1.2, farG * 1.3, farB * 1.35, 0.75);
+      }
+    } else if (isCathedral) {
+      // Stained glass cathedral lancets & towering vaulted arches
+      const span = this.fbWidth * 0.46;
+      const off = (((this.viewLeft * 0.14) % span) + span) % span;
+      for (let x = -off; x < this.fbWidth + span; x += span) {
+        if (!this.tryDrawCustomScreenSprite('par_stained_glass', x, this.fbHeight * 0.44, span * 0.52, this.fbHeight * 0.66, 0, false, 0.88, 0.86, 0.94, 0.52)) {
+          this.pushScreenQuad('par_stained_glass', x, this.fbHeight * 0.44, span * 0.52, this.fbHeight * 0.66, 0, 0.88, 0.86, 0.94, 0.54);
+        }
+        this.pushScreenQuad('par_bg_arch_col', x + span * 0.5, this.fbHeight * 0.5, span * 0.46, this.fbHeight * 1.0, 0, farR * 1.25, farG * 1.25, farB * 1.3, 0.72);
+      }
+    } else {
+      // Rolling misty ridges + painterly distant canopy clouds + crooked watchtowers
+      const hillW = this.fbWidth * 0.62;
+      const hillH = this.fbHeight * 0.42;
+      const hillOff = (((this.viewLeft * 0.12) % hillW) + hillW) % hillW;
+      for (let x = -hillOff - hillW * 0.3; x < this.fbWidth + hillW; x += hillW * 0.88) {
+        this.pushScreenQuad('par_hill', x, this.fbHeight - hillH * 0.42, hillW, hillH, 0, farR * 1.1, farG * 1.15, farB * 1.2, 0.92);
+        this.pushScreenQuad('par_foliage_canopy', x + hillW * 0.25, this.fbHeight * 0.64, hillW * 0.85, this.fbHeight * 0.34, 0, fogR * 1.05, fogG * 1.1, fogB * 1.15, 0.32);
+      }
+
+      // Distant crooked stone manor towers or bog stilt huts (0.18x)
+      const towerSpan = this.fbWidth * 0.58;
+      const towerOff = (((this.viewLeft * 0.18) % towerSpan) + towerSpan) % towerSpan;
+      for (let x = -towerOff + towerSpan * 0.25; x < this.fbWidth + towerSpan; x += towerSpan) {
+        const key: AtlasRegionKey = biomeId === 'AB' ? 'par_bog_house' : 'par_manor_tower';
+        const customKey = biomeId === 'AB' ? 'par_bog_house' : 'par_manor_tower';
+        if (!this.tryDrawCustomScreenSprite(customKey, x, this.fbHeight * 0.56, towerSpan * 0.34, this.fbHeight * 0.64, 0, false, farR * 1.4 + 0.04, farG * 1.45 + 0.05, farB * 1.5 + 0.06, 0.78)) {
+          this.pushScreenQuad(key, x, this.fbHeight * 0.56, towerSpan * 0.34, this.fbHeight * 0.64, 0, farR * 1.35 + 0.04, farG * 1.4 + 0.05, farB * 1.45 + 0.06, 0.76);
+        }
+      }
     }
 
-    // Distant crooked cathedral spires & gnarled dead trees (0.22x)
-    const spireSpan = this.fbWidth * 0.34;
-    const spireH = this.fbHeight * 0.68;
-    const spireOff = (((this.viewLeft * 0.22) % spireSpan) + spireSpan) % spireSpan;
-    for (let x = -spireOff; x < this.fbWidth + spireSpan; x += spireSpan) {
-      this.pushScreenQuad('par_spire', x, this.fbHeight - spireH * 0.44, spireSpan * 0.72, spireH, 0, farR * 1.12, farG * 1.12, farB * 1.15, 0.88);
+    // 5. Drifting Twilight Valley Mist (0.26x + wind drift)
+    const mistSpan = this.fbWidth * 0.68;
+    const mistOff = (((this.viewLeft * 0.26 + timeSec * 22) % mistSpan) + mistSpan) % mistSpan;
+    const mistAlpha = isWetland ? 0.44 : 0.34;
+    for (let x = -mistOff; x < this.fbWidth + mistSpan; x += mistSpan * 0.72) {
+      this.pushScreenQuad('par_mist', x, this.fbHeight * 0.74, mistSpan, this.fbHeight * 0.36, 0, fogR * 1.15, fogG * 1.25, fogB * 1.3, mistAlpha);
     }
 
-    // Drifting twilight mist band (0.30x + gentle wind drift)
-    const mistSpan = this.fbWidth * 0.65;
-    const mistOff = (((this.viewLeft * 0.3 + timeSec * 28) % mistSpan) + mistSpan) % mistSpan;
-    const mistAlpha = biomeId === 'AB' ? 0.5 : biomeId === 'AG' ? 0.48 : 0.42;
-    for (let x = -mistOff; x < this.fbWidth + mistSpan; x += mistSpan * 0.75) {
-      this.pushScreenQuad('par_mist', x, this.fbHeight * 0.72, mistSpan, this.fbHeight * 0.36, 0, fogR, fogG, fogB, mistAlpha);
+    // 6. Midground Painterly Evergreen Pines, Ancient Trunks, or Vault Columns (0.38x)
+    if (isWoodland || isWetland || biomeId === 'AE') {
+      const pineSpan = this.fbWidth * 0.22;
+      const pineOff = (((this.viewLeft * 0.36) % pineSpan) + pineSpan) % pineSpan;
+      let idx = Math.floor(this.viewLeft * 0.36 / pineSpan);
+      for (let x = -pineOff - pineSpan * 0.5; x < this.fbWidth + pineSpan; x += pineSpan) {
+        const hScale = 0.58 + (((idx * 73) & 15) / 15) * 0.36;
+        const pH = this.fbHeight * hScale;
+        const pW = pH * 0.44;
+        const useTrunk = (idx & 3) === 2 && (biomeId === 'AN' || biomeId === 'AK' || biomeId === 'AB');
+        if (useTrunk) {
+          this.pushScreenQuad('par_tree_trunk', x, this.fbHeight * 0.52, pW * 0.68, this.fbHeight * 0.98, 0, midR * 0.95, midG * 1.0, midB * 1.05, 0.58);
+        } else if (!this.tryDrawCustomScreenSprite('par_pine', x, this.fbHeight - pH * 0.44, pW, pH, 0, (idx & 1) === 1, midR * 1.15, midG * 1.22, midB * 1.22, 0.74)) {
+          this.pushScreenQuad('par_pine', x, this.fbHeight - pH * 0.44, pW, pH, 0, midR * 1.12, midG * 1.18, midB * 1.2, 0.76);
+        }
+        idx++;
+      }
+    } else if (isSubterranean) {
+      // Midground recessed vault ribs
+      const colSpan = this.fbWidth * 0.48;
+      const colOff = (((this.viewLeft * 0.36) % colSpan) + colSpan) % colSpan;
+      for (let x = -colOff; x < this.fbWidth + colSpan; x += colSpan) {
+        this.pushScreenQuad('par_bg_arch_col', x, this.fbHeight * 0.5, colSpan * 0.42, this.fbHeight * 1.02, 0, midR * 0.9, midG * 0.95, midB * 1.0, 0.48);
+      }
     }
 
-    // Midground dark silhouetted arches/woods (0.42x)
-    const midSpan = this.fbWidth * 0.48;
-    const midH = this.fbHeight * 0.54;
-    const midOff = (((this.viewLeft * 0.42) % midSpan) + midSpan) % midSpan;
-    for (let x = -midOff; x < this.fbWidth + midSpan; x += midSpan) {
-      this.pushScreenQuad('par_spire', x, this.fbHeight - midH * 0.35, midSpan * 0.62, midH, 0, midR, midG, midB, 0.72);
-    }
-
-    // Subtle biome-specific lower horizon shimmer/reflection accents
+    // 7. Biome-Specific Horizon Reflections
     if (biomeId === 'AD') {
-      // Lantern Docks: shimmering harbor water reflection tint & gentle moonlight ripples
-      this.pushScreenQuad('solid_white', this.fbWidth * 0.5, this.fbHeight * 0.89, this.fbWidth + 4, this.fbHeight * 0.24, 0, 0.12, 0.28, 0.42, 0.32);
+      this.pushScreenQuad('solid_white', this.fbWidth * 0.5, this.fbHeight * 0.9, this.fbWidth + 4, this.fbHeight * 0.22, 0, 0.1, 0.24, 0.36, 0.34);
       for (let r = 0; r < 5; r++) {
-        const ry = this.fbHeight * (0.81 + r * 0.036);
+        const ry = this.fbHeight * (0.82 + r * 0.034);
         const rw = (110 + r * 36) * this.dpr * (0.88 + Math.sin(timeSec * 2.2 + r) * 0.14);
         const rx = moonX + Math.sin(timeSec * 1.7 + r * 1.4) * 26 * this.dpr;
-        this.pushScreenQuad('soft_circle', rx, ry, rw, 9 * this.dpr, 0, 0.96, 0.84, 0.54, 0.22 - r * 0.025);
+        this.pushScreenQuad('soft_circle', rx, ry, rw, 8 * this.dpr, 0, 0.96, 0.84, 0.54, 0.22 - r * 0.025);
       }
     } else if (biomeId === 'AB') {
-      // Whispering Bog: subtle bioluminescent green fen glow along water mist
-      this.pushScreenQuad('par_mist', this.fbWidth * 0.5, this.fbHeight * 0.88, this.fbWidth * 1.1, this.fbHeight * 0.26, 0, 0.42, 0.88, 0.48, 0.16);
+      this.pushScreenQuad('par_mist', this.fbWidth * 0.5, this.fbHeight * 0.88, this.fbWidth * 1.1, this.fbHeight * 0.24, 0, 0.36, 0.78, 0.46, 0.14);
     } else if (biomeId === 'AG') {
-      // Ashen Valley: warm cinder horizon haze
-      this.pushScreenQuad('par_mist', this.fbWidth * 0.5, this.fbHeight * 0.88, this.fbWidth * 1.1, this.fbHeight * 0.24, 0, 0.94, 0.46, 0.22, 0.14);
+      this.pushScreenQuad('par_mist', this.fbWidth * 0.5, this.fbHeight * 0.88, this.fbWidth * 1.1, this.fbHeight * 0.24, 0, 0.88, 0.44, 0.22, 0.14);
     }
   }
+
+  // ==========================================================================
+  // FRUSTUM-CULLED SCULPTED GOTHIC TILES & EXPOSED-EDGE AUTOTILING
+  // ==========================================================================
 
   private drawRoomTiles(state: SimState, room: RoomDef, palette: BiomePalette, timeSec: number): void {
     const ts = PHYSICS.TILE_SIZE;
@@ -683,12 +749,17 @@ export class WebGL2Renderer {
     const row0 = Math.max(0, Math.floor(this.viewTop / ts) - 1);
     const row1 = Math.min(room.rows - 1, Math.ceil((this.viewTop + this.viewH) / ts) + 1);
 
-    const [fillR, fillG, fillB] = parseHexRgb(palette.tileFill, [0.5, 0.48, 0.55]);
-    const [hiR, hiG, hiB] = parseHexRgb(palette.tileHighlight, [0.78, 0.75, 0.7]);
-    // Lift tile tint slightly so gouache details read crisply under lighting
-    const tr = Math.min(1, fillR * 0.82 + hiR * 0.42 + 0.16);
-    const tg = Math.min(1, fillG * 0.82 + hiG * 0.42 + 0.16);
-    const tb = Math.min(1, fillB * 0.82 + hiB * 0.42 + 0.16);
+    const [fillR, fillG, fillB] = parseHexRgb(palette.tileFill, [0.24, 0.28, 0.36]);
+    const [hiR, hiG, hiB] = parseHexRgb(palette.tileHighlight, [0.52, 0.62, 0.72]);
+    // Deep moody carved stonework body (contrast strongly with crisp moonlit top bevels!)
+    const tr = Math.min(1, fillR * 0.92 + hiR * 0.18 + 0.08);
+    const tg = Math.min(1, fillG * 0.92 + hiG * 0.18 + 0.08);
+    const tb = Math.min(1, fillB * 0.95 + hiB * 0.20 + 0.10);
+
+    // Sculpted rim highlight tint (luminous moonlit stone edge!)
+    const rimR = Math.min(1, hiR * 1.18 + 0.24);
+    const rimG = Math.min(1, hiG * 1.2 + 0.24);
+    const rimB = Math.min(1, hiB * 1.24 + 0.26);
 
     const revealSecrets = state.player.equippedTrinkets.includes('watchers_lens');
     const bossLocked = Boolean(state.boss && state.boss.active && !state.boss.defeated);
@@ -704,49 +775,58 @@ export class WebGL2Renderer {
         const wx = col * ts + ts * 0.5;
         switch (tile) {
           case TILE.SOLID: {
-            const v = ((col * 73 + row * 151) >>> 0) & 3;
-            const key: AtlasRegionKey =
-              v === 0 ? 'tile_solid_0' : v === 1 ? 'tile_solid_1' : v === 2 ? 'tile_solid_2' : 'tile_solid_3';
-            this.drawWorldQuad(key, wx, wy, ts + 2, ts + 2, 0, tr, tg, tb, 1.0);
-
-            // Neighbor-aware organic storybook contour edges & mossy surface rim ONLY on exposed faces
             const topSolid = row > 0 && room.tiles[(row - 1) * room.cols + col] === TILE.SOLID;
             const botSolid = row < room.rows - 1 && room.tiles[(row + 1) * room.cols + col] === TILE.SOLID;
             const leftSolid = col > 0 && room.tiles[rowOffset + col - 1] === TILE.SOLID;
             const rightSolid = col < room.cols - 1 && room.tiles[rowOffset + col + 1] === TILE.SOLID;
 
+            // Deep interior tiles darken gently into cavernous shadow for true Well Dweller depth!
+            const isInterior = topSolid && botSolid && leftSolid && rightSolid;
+            const depthShade = isInterior ? 0.56 : 1.0;
+
+            const v = ((col * 73 + row * 151) >>> 0) & 3;
+            const key: AtlasRegionKey =
+              v === 0 ? 'tile_solid_0' : v === 1 ? 'tile_solid_1' : v === 2 ? 'tile_solid_2' : 'tile_solid_3';
+            this.drawWorldQuad(key, wx, wy, ts + 2, ts + 2, 0, tr * depthShade, tg * depthShade, tb * depthShade, 1.0);
+
+            // Sculpted painterly bevel rims ONLY on exposed faces (replaces flat solid_white bars!)
             if (!topSolid) {
-              // Lush biome-tinted mossy surface cap + crisp inked top edge
-              this.drawWorldQuad('solid_white', wx, wy - ts * 0.5 + 11, ts + 2, 22, 0, hiR * 0.92, hiG * 0.98, hiB * 0.82, 0.85);
-              this.drawWorldQuad('solid_white', wx, wy - ts * 0.5 + 2, ts + 2, 6, 0, 0.08, 0.06, 0.11, 0.96);
+              this.drawWorldQuad('tile_rim_top', wx, wy - ts * 0.5 + 24, ts + 2, 52, 0, rimR, rimG, rimB, 0.96);
             }
             if (!botSolid) {
-              this.drawWorldQuad('solid_white', wx, wy + ts * 0.5 - 3, ts + 2, 7, 0, 0.06, 0.05, 0.09, 0.92);
+              this.drawWorldQuad('tile_rim_bot', wx, wy + ts * 0.5 - 16, ts + 2, 42, 0, tr * 0.95, tg * 0.95, tb * 1.0, 0.96);
             }
             if (!leftSolid) {
-              this.drawWorldQuad('solid_white', wx - ts * 0.5 + 3, wy, 7, ts + 2, 0, 0.07, 0.05, 0.1, 0.92);
+              this.drawWorldQuad('tile_rim_left', wx - ts * 0.5 + 20, wy, 42, ts + 2, 0, rimR * 0.9, rimG * 0.92, rimB * 0.96, 0.92);
             }
             if (!rightSolid) {
-              this.drawWorldQuad('solid_white', wx + ts * 0.5 - 3, wy, 7, ts + 2, 0, 0.07, 0.05, 0.1, 0.92);
+              this.drawWorldQuad('tile_rim_right', wx + ts * 0.5 - 20, wy, 42, ts + 2, 0, rimR * 0.9, rimG * 0.92, rimB * 0.96, 0.92);
             }
             break;
           }
-          case TILE.ONEWAY:
-            this.drawWorldQuad('tile_oneway', wx, wy, ts + 2, ts, 0, Math.min(1, tr * 1.24 + 0.1), Math.min(1, tg * 1.24 + 0.1), Math.min(1, tb * 1.24 + 0.1), 1.0);
-            this.drawWorldQuad('solid_white', wx, wy - ts * 0.5 + 6, ts - 6, 5, 0, 0.92, 0.88, 0.78, 0.42);
+          case TILE.ONEWAY: {
+            const usedCustom = this.tryDrawCustomSprite('tile_oneway', wx, wy - ts * 0.5 + 20, ts + 4, 44, 0, false, rimR, rimG, rimB, 1.0);
+            if (!usedCustom) {
+              this.drawWorldQuad('tile_oneway', wx, wy, ts + 2, ts, 0, Math.min(1, rimR * 0.96), Math.min(1, rimG * 0.96), Math.min(1, rimB * 0.98), 1.0);
+            }
             break;
-          case TILE.SPIKE:
-            this.drawWorldQuad('tile_spike', wx, wy, ts, ts, 0, 0.95, 0.88, 0.92, 1.0);
+          }
+          case TILE.SPIKE: {
+            const usedCustom = this.tryDrawCustomSprite('tile_spike', wx, wy + 22, ts + 8, ts * 0.78, 0, false, 1, 1, 1, 1.0);
+            if (!usedCustom) {
+              this.drawWorldQuad('tile_spike', wx, wy, ts + 2, ts, 0, 1.0, 0.94, 0.96, 1.0);
+            }
             break;
+          }
           case TILE.NET:
-            this.drawWorldQuad('tile_net', wx, wy, ts, ts, 0, 0.92, 0.88, 0.8, 0.92);
+            this.drawWorldQuad('tile_net', wx, wy, ts, ts, 0, 0.9, 0.85, 0.78, 0.92);
             break;
           case TILE.BREAKABLE: {
             const wallKey = `${room.id}:${col},${row}`;
             if (state.progression.brokenWalls.includes(wallKey)) continue;
             const pulse = 0.92 + Math.sin(timeSec * 4.5 + col) * 0.08;
-            this.drawWorldQuad('tile_breakable', wx, wy, ts + 2, ts + 2, 0, tr * 1.1 * pulse, tg * 0.98 * pulse, tb * 0.9, 1.0);
-            this.pushWorldLight(wx, wy, 200, 1.0, 0.62, 0.24, 0.4);
+            this.drawWorldQuad('tile_breakable', wx, wy, ts + 2, ts + 2, 0, tr * 1.2 * pulse, tg * 1.08 * pulse, tb * 0.96, 1.0);
+            this.pushWorldLight(wx, wy, 220, 1.0, 0.62, 0.24, 0.46);
             break;
           }
           case TILE.WATER: {
@@ -756,11 +836,10 @@ export class WebGL2Renderer {
           }
           case TILE.WIND_UP: {
             const driftY = ((timeSec * 120 + col * 47) % 44) - 22;
-            this.drawWorldQuad('tile_wind_up', wx, wy - driftY * 0.35, ts, ts, 0, 0.84, 0.98, 0.96, 0.68);
+            this.drawWorldQuad('tile_wind_up', wx, wy - driftY * 0.35, ts, ts, 0, 0.84, 0.98, 0.96, 0.65);
             break;
           }
           case TILE.CRUMBLE: {
-            // Check live crumble state
             let cState: 'solid' | 'shaking' | 'broken' = 'solid';
             for (let k = 0; k < state.crumbleTiles.length; k++) {
               const ct = state.crumbleTiles[k];
@@ -771,7 +850,7 @@ export class WebGL2Renderer {
             }
             if (cState === 'broken') continue;
             const shakeX = cState === 'shaking' ? Math.sin(timeSec * 65 + col) * 7 : 0;
-            this.drawWorldQuad('tile_crumble', wx + shakeX, wy, ts, ts, 0, tr * 1.12, tg * 1.04, tb * 0.92, 1.0);
+            this.drawWorldQuad('tile_crumble', wx + shakeX, wy, ts, ts, 0, rimR * 0.86, rimG * 0.82, rimB * 0.78, 1.0);
             break;
           }
           case TILE.GOLDEN_GATE:
@@ -779,7 +858,7 @@ export class WebGL2Renderer {
               this.drawWorldQuad('tile_golden_gate', wx, wy, ts, ts, 0, 1.0, 0.9, 0.55, 0.25);
             } else {
               this.drawWorldQuad('tile_golden_gate', wx, wy, ts, ts, 0, 1.0, 0.95, 0.85, 1.0);
-              this.pushWorldLight(wx, wy, 240, 1.0, 0.84, 0.42, 0.55);
+              this.pushWorldLight(wx, wy, 250, 1.0, 0.84, 0.42, 0.58);
             }
             break;
           case TILE.SECRET_WALL:
@@ -799,7 +878,7 @@ export class WebGL2Renderer {
           case TILE.BOUNCE_PAD: {
             const glow = 0.9 + Math.sin(timeSec * 5 + col) * 0.1;
             this.drawWorldQuad('tile_bounce_pad', wx, wy, ts, ts, 0, glow, glow, glow, 1.0);
-            this.pushWorldLight(wx, wy - 20, 220, 1.0, 0.72, 0.3, 0.65);
+            this.pushWorldLight(wx, wy - 20, 230, 1.0, 0.72, 0.3, 0.65);
             break;
           }
           case TILE.BOSS_GATE:
@@ -809,6 +888,67 @@ export class WebGL2Renderer {
             break;
           default:
             break;
+        }
+      }
+    }
+  }
+
+  /**
+   * Renders swaying painterly foreground grass blades on exposed floors & hanging
+   * gnarled vines on exposed ceilings so rooms feel organic and alive (s_fggrass1!).
+   */
+  private drawForegroundFoliage(
+    room: RoomDef,
+    palette: BiomePalette,
+    biomeId: BiomeId,
+    timeSec: number,
+  ): void {
+    const ts = PHYSICS.TILE_SIZE;
+    const col0 = Math.max(0, Math.floor(this.viewLeft / ts) - 1);
+    const col1 = Math.min(room.cols - 1, Math.ceil((this.viewLeft + this.viewW) / ts) + 1);
+    const row0 = Math.max(0, Math.floor(this.viewTop / ts) - 1);
+    const row1 = Math.min(room.rows - 1, Math.ceil((this.viewTop + this.viewH) / ts) + 1);
+
+    const [hiR, hiG, hiB] = parseHexRgb(palette.tileHighlight, [0.46, 0.68, 0.56]);
+    let gr = hiR * 0.92 + 0.14;
+    let gg = hiG * 1.08 + 0.18;
+    let gb = hiB * 0.88 + 0.12;
+    if (biomeId === 'AK') {
+      gr = 0.96; gg = 0.56; gb = 0.24;
+    } else if (biomeId === 'AC_AQ') {
+      gr = 0.68; gg = 0.24; gb = 0.38;
+    } else if (biomeId === 'AE') {
+      gr = 0.58; gg = 0.74; gb = 0.96;
+    }
+
+    for (let row = row0; row <= row1; row++) {
+      const rowOffset = row * room.cols;
+      for (let col = col0; col <= col1; col++) {
+        if (room.tiles[rowOffset + col] !== TILE.SOLID) continue;
+        const hash = ((col * 197 + row * 313) >>> 0) % 10;
+        const wx = col * ts + ts * 0.5;
+
+        // Swaying grass blades along exposed ground surfaces
+        const topEmpty = row > 0 && room.tiles[(row - 1) * room.cols + col] === TILE.EMPTY;
+        if (topEmpty && hash < 5) {
+          const sway = Math.sin(timeSec * 1.9 + col * 0.85) * 0.045;
+          const variant = hash % 2;
+          const key: AtlasRegionKey = variant === 0 ? 'fg_grass_0' : 'fg_grass_1';
+          const gy = row * ts - 34;
+          const flip = (col & 1) === 1;
+          const w = 136 * (flip ? -1 : 1);
+          const h = 92 + (hash % 3) * 14;
+          if (!this.tryDrawCustomSprite(key, wx + (hash - 2) * 14, gy, Math.abs(w), h, sway, flip, gr, gg, gb, 0.86)) {
+            this.drawWorldQuad(key, wx + (hash - 2) * 14, gy, w, h, sway, gr, gg, gb, 0.86);
+          }
+        }
+
+        // Hanging gnarled vines on exposed cavern ceilings
+        const botEmpty = row < room.rows - 1 && room.tiles[(row + 1) * room.cols + col] === TILE.EMPTY;
+        if (botEmpty && (hash === 1 || hash === 6)) {
+          const sway = Math.sin(timeSec * 1.3 + col * 1.1) * 0.05;
+          const vy = (row + 1) * ts + 62;
+          this.drawWorldQuad('fg_vine', wx, vy, 128, 148, sway, gr * 0.72, gg * 0.78, gb * 0.76, 0.74);
         }
       }
     }
@@ -838,7 +978,6 @@ export class WebGL2Renderer {
     const sw = ww * this.worldToFbScaleX;
     const sh = wh * this.worldToFbScaleY;
 
-    // Frustum cull offscreen quads cheaply
     const maxR = Math.max(Math.abs(sw), Math.abs(sh));
     if (sx + maxR < 0 || sx - maxR > this.fbWidth || sy + maxR < 0 || sy - maxR > this.fbHeight) {
       return;
@@ -872,6 +1011,39 @@ export class WebGL2Renderer {
     } else if (this.ctx2d) {
       this.drawCanvas2DRegion(this.ctx2d, regionKey, sx, sy, sw, sh, rotRad, r, g, b, a, 0);
     }
+  }
+
+  private tryDrawCustomScreenSprite(
+    logicalKey: string,
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+    rotRad: number,
+    flipX: boolean,
+    r: number,
+    g: number,
+    b: number,
+    a: number,
+  ): boolean {
+    if (this.registry.getEffectiveAssetMode() !== 'CUSTOM_PACK') return false;
+    const resolved = this.registry.getSpriteForKey(logicalKey);
+    if (!resolved || resolved.source !== 'CUSTOM_PACK') return false;
+
+    const drawW = flipX ? -sw : sw;
+    if (this.isWebGL && this.gl) {
+      const glTex = this.getOrUploadCustomTexture(this.gl, resolved.texture);
+      if (!glTex) return false;
+      this.ensureTexture(this.gl, glTex.tex, glTex.w, glTex.h);
+      const rect = resolved.rect;
+      const u0 = rect ? rect.x / glTex.w : 0;
+      const v0 = rect ? rect.y / glTex.h : 0;
+      const u1 = rect ? (rect.x + rect.w) / glTex.w : 1;
+      const v1 = rect ? (rect.y + rect.h) / glTex.h : 1;
+      this.pushRawQuad(sx, sy, drawW, sh, rotRad, u0, v0, u1, v1, r, g, b, a, 0, 0, 0);
+      return true;
+    }
+    return false;
   }
 
   private tryDrawCustomSprite(
@@ -1012,22 +1184,18 @@ export class WebGL2Renderer {
     const buf = this.worldVerts;
     let o = this.worldQuadCount * WORLD_FLOATS_PER_QUAD;
 
-    // Vertex 0 (top-left)
     buf[o++] = x0; buf[o++] = y0; buf[o++] = u0; buf[o++] = v0;
     buf[o++] = r;  buf[o++] = g;  buf[o++] = b;  buf[o++] = a;
     buf[o++] = flash; buf[o++] = outline; buf[o++] = outlineStyle;
 
-    // Vertex 1 (top-right)
     buf[o++] = x1; buf[o++] = y1; buf[o++] = u1; buf[o++] = v0;
     buf[o++] = r;  buf[o++] = g;  buf[o++] = b;  buf[o++] = a;
     buf[o++] = flash; buf[o++] = outline; buf[o++] = outlineStyle;
 
-    // Vertex 2 (bottom-right)
     buf[o++] = x2; buf[o++] = y2; buf[o++] = u1; buf[o++] = v1;
     buf[o++] = r;  buf[o++] = g;  buf[o++] = b;  buf[o++] = a;
     buf[o++] = flash; buf[o++] = outline; buf[o++] = outlineStyle;
 
-    // Vertex 3 (bottom-left)
     buf[o++] = x3; buf[o++] = y3; buf[o++] = u0; buf[o++] = v1;
     buf[o++] = r;  buf[o++] = g;  buf[o++] = b;  buf[o++] = a;
     buf[o++] = flash; buf[o++] = outline; buf[o++] = outlineStyle;
@@ -1121,11 +1289,13 @@ export class WebGL2Renderer {
     }
     particles.renderDecals(this.rigContext);
     this.rigRenderer.renderRoomEntities(this.rigContext, state, prev, room, alpha, timeSec);
+    if (room) {
+      this.drawForegroundFoliage(room, palette, state.biomeId, timeSec);
+    }
     particles.renderParticlesAndWeather(this.rigContext, this.rigContext, this.atlas, state.biomeId);
 
-    // Subtle twilight darkness veil + warm stamp overlay (uses pre-baked lightmapCanvas, zero createRadialGradient!)
     const dark = (room?.darknessLevel ?? 0.42) * 0.42;
-    c.fillStyle = `rgba(10, 9, 18, ${dark.toFixed(2)})`;
+    c.fillStyle = `rgba(8, 10, 18, ${dark.toFixed(2)})`;
     c.fillRect(0, 0, this.fbWidth, this.fbHeight);
 
     if (this.atlas.lightmapCanvas && this.lightQuadCount > 0) {

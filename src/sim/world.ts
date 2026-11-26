@@ -210,7 +210,7 @@ export function loadRoom(
   state.cameraX = roomW > viewW ? clamp(targetX, viewW * 0.5, roomW - viewW * 0.5) : roomW * 0.5;
   state.cameraY = roomH > viewH ? clamp(targetY, viewH * 0.5, roomH - viewH * 0.5) : roomH * 0.5;
 
-  if (state.toastTicks <= 30) {
+  if (state.toastTicks <= 30 || state.toastText.includes(' — ')) {
     showToast(state, room.name, 120);
   }
 }

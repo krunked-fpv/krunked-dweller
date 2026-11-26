@@ -1,13 +1,18 @@
 /**
- * Krunked Dweller — Gothic Storybook HUD Overlay
+ * Krunked Dweller — Diegetic Gothic Storybook HUD Overlay
  *
- * Zero external fonts or network assets. Uses cached previous values to avoid
- * per-frame DOM thrashing at 120 FPS while rendering:
- * - Living Matchstick Flame Health Bar & Relight +35% Buff glow
- * - Oil Vial Pips, Flaming Vessel Charge Gauge, Sparks, Golden Feathers, Spirits
- * - World-projected Oil Vial Active-Reload Timing Ring above Cinder
- * - Boss Health Bar & Gothic Title Banner with Phase indicator
- * - Compact Mini-Map, Speedrun / Mode Timer, Room Banner Toast, and r_Well_01 Controls Legend
+ * Zero external fonts, zero external images, zero emojis.
+ * Inspired by dark hand-painted gothic folklore HUD design:
+ * - Top-left antique bronze filigree vessel crest (`s_flaskui` style) holding the
+ *   dynamic liquid Flaming Vessel flask, feathered quill-blade Matchstick Flame
+ *   health gauge, live flickering charred matchstick icon, and hanging faceted
+ *   diamond crystal Oil Vial pips (`s_heal_ui1` / `s_heal_ui2`).
+ * - World-projected curved antique-brass semicircular Active-Reload Oil Vial Arc
+ *   above Cinder (`s_light_match_ui` style).
+ * - Bottom-center tapered antique-brass spear-rod Boss Health Bar with hanging
+ *   chains, central gothic skull ornament, and phase threshold notches.
+ * - Translucent dark cartography grid Minimap (`s_minimap_bg` style) and
+ *   input-device-adaptive Keyboard / Xbox / PlayStation / Nintendo control prompts.
  */
 
 import {
@@ -19,160 +24,101 @@ import { getBiome } from '../data/biomes.ts';
 import { getBossDef } from '../data/bosses.ts';
 import { getRoom, ROOMS, START_ROOM_ID } from '../data/world.ts';
 import { computeTrinketStats } from '../sim/trinkets.ts';
-import { formatKeyCode } from '../input/InputManager.ts';
+import {
+  formatKeyCode,
+  type GamepadStyle,
+  type InputDevice,
+} from '../input/InputManager.ts';
+import { ensureStorybookThemeStyles, iconSvg } from './StorybookTheme.ts';
 
-let stylesInjected = false;
+let hudStylesInjected = false;
 
 export function ensureStorybookUiStyles(): void {
-  if (stylesInjected || typeof document === 'undefined') return;
-  stylesInjected = true;
+  ensureStorybookThemeStyles();
+  if (hudStylesInjected || typeof document === 'undefined') return;
+  hudStylesInjected = true;
+
   const style = document.createElement('style');
-  style.id = 'kd-storybook-ui-styles';
+  style.id = 'kd-hud-styles-v2';
   style.textContent = `
-    .kd-panel {
-      background: linear-gradient(180deg, rgba(20, 18, 28, 0.94) 0%, rgba(12, 11, 18, 0.96) 100%);
-      border: 1px solid rgba(216, 177, 108, 0.45);
-      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 236, 196, 0.12);
-      border-radius: 6px;
-      color: #e9dec6;
-      font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
-    }
-    .kd-btn {
-      background: linear-gradient(180deg, rgba(44, 38, 56, 0.95) 0%, rgba(25, 21, 34, 0.98) 100%);
-      border: 1px solid rgba(216, 177, 108, 0.5);
-      color: #f3e8d2;
-      padding: 9px 18px;
-      border-radius: 4px;
-      font-family: inherit;
-      font-size: 14px;
-      letter-spacing: 0.06em;
-      cursor: pointer;
-      transition: transform 0.08s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
-    }
-    .kd-btn:hover:not(:disabled) {
-      border-color: #f4b958;
-      background: linear-gradient(180deg, rgba(64, 52, 74, 0.98) 0%, rgba(36, 28, 46, 0.98) 100%);
-      box-shadow: 0 0 14px rgba(244, 164, 66, 0.25);
-    }
-    .kd-btn:active:not(:disabled) { transform: translateY(1px); }
-    .kd-btn:disabled { opacity: 0.42; cursor: not-allowed; }
-    .kd-btn-primary {
-      background: linear-gradient(180deg, #b86c28 0%, #7d3e18 100%);
-      border-color: #f4c76b;
-      color: #fff7e4;
-      font-weight: 700;
-    }
-    .kd-btn-primary:hover:not(:disabled) {
-      background: linear-gradient(180deg, #d17f32 0%, #944b1d 100%);
-      box-shadow: 0 0 18px rgba(244, 174, 72, 0.42);
-    }
-    .kd-btn-active {
-      border-color: #f7c768;
-      background: linear-gradient(180deg, rgba(146, 92, 36, 0.85) 0%, rgba(84, 48, 22, 0.92) 100%);
-      color: #fff6de;
-    }
-    .kd-btn-sm { padding: 5px 11px; font-size: 12px; }
-    .kd-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 9px;
-      border-radius: 99px;
-      font-size: 11px;
-      letter-spacing: 0.05em;
-      background: rgba(34, 30, 44, 0.85);
-      border: 1px solid rgba(216, 177, 108, 0.36);
-      color: #e9dec6;
-    }
     .kd-hud-root {
       position: absolute;
       inset: 0;
       pointer-events: none;
       overflow: hidden;
+      font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
+      color: #efe4cc;
     }
     .kd-hud-tl {
       position: absolute;
-      top: 16px;
-      left: 18px;
+      top: 14px;
+      left: 16px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      min-width: 268px;
+      gap: 6px;
+      filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.85));
     }
-    .kd-flame-card {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 9px 13px;
-      background: rgba(13, 12, 20, 0.82);
-      border: 1px solid rgba(216, 177, 108, 0.42);
-      border-radius: 6px;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.55);
-    }
-    .kd-hp-track {
+    .kd-crest-wrap {
       position: relative;
-      width: 196px;
-      height: 15px;
-      background: rgba(10, 8, 14, 0.92);
-      border: 1px solid rgba(216, 177, 108, 0.45);
-      border-radius: 3px;
-      overflow: hidden;
+      width: 316px;
+      height: 108px;
     }
-    .kd-hp-fill {
-      height: 100%;
-      width: 100%;
-      transition: width 0.08s linear;
+    .kd-hp-readout {
+      position: absolute;
+      top: 17px;
+      left: 118px;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: #e8dcc0;
+      text-shadow: 0 1px 4px #000;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
     }
     .kd-relight-pill {
+      position: absolute;
+      top: 63px;
+      left: 118px;
       display: none;
-      margin-top: 4px;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0.08em;
-      color: #ffe285;
-      text-shadow: 0 0 8px rgba(255, 198, 72, 0.7);
+      letter-spacing: 0.1em;
+      color: #ffea94;
+      text-shadow: 0 0 10px rgba(255, 198, 72, 0.9), 0 1px 3px #000;
     }
-    .kd-row {
+    .kd-vials-row {
+      position: absolute;
+      top: 62px;
+      left: 112px;
       display: flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+      gap: 5px;
     }
-    .kd-vial-pip {
-      width: 16px;
-      height: 22px;
-      border-radius: 6px 6px 8px 8px;
-      border: 1px solid rgba(226, 192, 128, 0.6);
-      background: rgba(24, 20, 30, 0.85);
-      position: relative;
-      transition: background 0.15s ease, box-shadow 0.15s ease;
-    }
-    .kd-vial-pip.filled {
-      background: radial-gradient(circle at 45% 45%, #fff0a8 0%, #e5932e 65%, #9c4a16 100%);
-      box-shadow: 0 0 8px rgba(244, 164, 66, 0.6);
-    }
-    .kd-vessel-bar {
-      width: 118px;
-      height: 10px;
-      background: rgba(14, 11, 19, 0.88);
-      border: 1px solid rgba(216, 177, 108, 0.42);
-      border-radius: 99px;
-      overflow: hidden;
-    }
-    .kd-vessel-fill {
-      height: 100%;
-      background: linear-gradient(90deg, #d95624 0%, #ffbe4d 100%);
-      width: 0%;
+    .kd-vessel-caption {
+      position: absolute;
+      top: 84px;
+      left: 24px;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: #b9e2b6;
+      text-shadow: 0 1px 4px #000;
     }
     .kd-res-strip {
-      display: flex;
-      gap: 10px;
-      padding: 5px 10px;
-      background: rgba(13, 12, 20, 0.74);
-      border: 1px solid rgba(216, 177, 108, 0.3);
-      border-radius: 5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 13px;
+      padding: 4px 12px 4px 8px;
+      margin-left: 10px;
+      background: linear-gradient(90deg, rgba(8, 9, 14, 0.72) 0%, rgba(8, 9, 14, 0.42) 78%, rgba(8, 9, 14, 0) 100%);
+      border-left: 2px solid rgba(196, 158, 98, 0.55);
       font-size: 12px;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.05em;
+      text-shadow: 0 1px 4px #000;
+    }
+    .kd-res-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
     .kd-hud-tr {
       position: absolute;
@@ -184,139 +130,146 @@ export function ensureStorybookUiStyles(): void {
       gap: 8px;
     }
     .kd-minimap-box {
-      background: rgba(12, 11, 18, 0.82);
-      border: 1px solid rgba(216, 177, 108, 0.42);
-      border-radius: 5px;
-      padding: 4px;
-      box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+      position: relative;
+      background: rgba(6, 9, 14, 0.72);
+      border: 1px solid rgba(162, 186, 196, 0.36);
+      outline: 1px solid rgba(5, 6, 10, 0.85);
+      padding: 3px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    }
+    .kd-minimap-box::before,
+    .kd-minimap-box::after {
+      content: '';
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-color: #d8b572;
+      border-style: solid;
+      pointer-events: none;
+    }
+    .kd-minimap-box::before { top: -2px; left: -2px; border-width: 2px 0 0 2px; }
+    .kd-minimap-box::after { bottom: -2px; right: -2px; border-width: 0 2px 2px 0; }
+    .kd-minimap-hint {
+      position: absolute;
+      bottom: 4px;
+      right: 5px;
+      font-size: 9px;
+      opacity: 0.85;
     }
     .kd-timer-box {
       display: none;
-      padding: 5px 12px;
-      background: rgba(14, 12, 20, 0.85);
-      border: 1px solid rgba(244, 182, 82, 0.5);
-      border-radius: 4px;
+      padding: 4px 12px;
+      background: rgba(8, 9, 14, 0.82);
+      border: 1px solid rgba(212, 172, 98, 0.5);
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 14px;
+      font-size: 13px;
       color: #ffe39a;
+      text-shadow: 0 1px 4px #000;
     }
     .kd-controls-legend {
       display: none;
-      padding: 8px 11px;
-      background: rgba(13, 12, 20, 0.78);
-      border: 1px solid rgba(216, 177, 108, 0.34);
-      border-radius: 5px;
+      padding: 8px 12px;
+      background: linear-gradient(180deg, rgba(10, 12, 18, 0.78) 0%, rgba(7, 8, 13, 0.86) 100%);
+      border: 1px solid rgba(184, 148, 94, 0.34);
       font-size: 11px;
-      line-height: 1.55;
-      color: #d8ccb4;
-      max-width: 240px;
-    }
-    .kd-kbd {
-      display: inline-block;
-      padding: 0 5px;
-      border-radius: 3px;
-      background: rgba(235, 222, 196, 0.14);
-      border: 1px solid rgba(216, 177, 108, 0.4);
-      color: #fff2d4;
-      font-size: 10px;
-      font-family: ui-monospace, Consolas, monospace;
+      line-height: 1.72;
+      color: #d7cab2;
+      max-width: 266px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.62);
     }
     .kd-toast {
       position: absolute;
-      top: 22px;
+      top: 24px;
       left: 50%;
       transform: translateX(-50%);
-      padding: 8px 22px;
-      background: linear-gradient(90deg, rgba(12,11,18,0) 0%, rgba(18,16,26,0.92) 18%, rgba(18,16,26,0.92) 82%, rgba(12,11,18,0) 100%);
-      border-top: 1px solid rgba(218, 178, 108, 0.45);
-      border-bottom: 1px solid rgba(218, 178, 108, 0.45);
-      color: #f6e7c4;
-      font-size: 15px;
-      letter-spacing: 0.1em;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 28px;
+      background: radial-gradient(ellipse at 50% 50%, rgba(10, 12, 18, 0.76) 0%, rgba(10, 12, 18, 0) 80%);
+      color: #f6ead0;
+      font-size: 16px;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
-      text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
       opacity: 0;
       transition: opacity 0.25s ease;
       white-space: nowrap;
+    }
+    .kd-toast-rule {
+      width: 220px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(226, 186, 114, 0.72), transparent);
     }
     .kd-interact-prompt {
       position: absolute;
       bottom: 92px;
       left: 50%;
       transform: translateX(-50%);
-      padding: 6px 14px;
-      background: rgba(15, 13, 22, 0.88);
-      border: 1px solid rgba(244, 188, 86, 0.65);
-      border-radius: 99px;
-      color: #ffe9b8;
+      padding: 6px 18px;
+      background: rgba(9, 10, 16, 0.88);
+      border: 1px solid rgba(228, 186, 110, 0.62);
+      color: #ffefc4;
       font-size: 13px;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       display: none;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.72);
     }
     .kd-boss-bar {
       position: absolute;
-      bottom: 24px;
+      bottom: 20px;
       left: 50%;
       transform: translateX(-50%);
-      width: min(640px, 82vw);
+      width: min(680px, 84vw);
       display: none;
       flex-direction: column;
-      gap: 5px;
-      padding: 10px 18px 12px;
-      background: linear-gradient(180deg, rgba(16, 12, 22, 0.92) 0%, rgba(10, 8, 14, 0.95) 100%);
-      border: 1px solid rgba(226, 174, 96, 0.55);
-      border-radius: 6px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72);
+      align-items: center;
+      gap: 4px;
+      filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.9));
     }
     .kd-boss-header {
+      width: 92%;
       display: flex;
       justify-content: space-between;
       align-items: baseline;
     }
     .kd-boss-name {
-      font-size: 17px;
+      font-size: 18px;
       font-weight: 700;
-      letter-spacing: 0.1em;
-      color: #f9e4bd;
+      letter-spacing: 0.14em;
+      color: #f8e8c4;
       text-transform: uppercase;
+      text-shadow: 0 2px 8px #000;
     }
     .kd-boss-phase {
       font-size: 11px;
-      letter-spacing: 0.12em;
-      color: #f48c68;
+      letter-spacing: 0.16em;
+      color: #f08a6c;
       text-transform: uppercase;
-    }
-    .kd-boss-track {
-      position: relative;
-      width: 100%;
-      height: 14px;
-      background: rgba(10, 6, 12, 0.95);
-      border: 1px solid rgba(220, 176, 102, 0.52);
-      border-radius: 3px;
-      overflow: hidden;
-    }
-    .kd-boss-fill {
-      height: 100%;
-      background: linear-gradient(90deg, #7c1824 0%, #c8323e 65%, #f47d58 100%);
-      transition: width 0.08s linear;
+      text-shadow: 0 1px 6px #000;
     }
     .kd-heal-ring {
       position: absolute;
-      width: 98px;
-      height: 116px;
+      width: 156px;
+      height: 76px;
       transform: translate(-50%, -100%);
       display: none;
       flex-direction: column;
       align-items: center;
       pointer-events: none;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.9));
     }
     .kd-heal-hint {
       font-size: 10px;
-      letter-spacing: 0.08em;
-      color: #ffe799;
-      text-shadow: 0 1px 4px #000;
-      margin-top: -4px;
+      letter-spacing: 0.1em;
+      color: #ffea9c;
+      text-shadow: 0 1px 5px #000;
+      margin-top: -12px;
       white-space: nowrap;
+      text-transform: uppercase;
     }
   `;
   document.head.appendChild(style);
@@ -324,42 +277,55 @@ export function ensureStorybookUiStyles(): void {
 
 export class HudOverlay {
   private readonly root: HTMLDivElement;
-  private readonly flameSvgPath: SVGPathElement;
-  private readonly hpFill: HTMLDivElement;
   private readonly hpText: HTMLSpanElement;
   private readonly relightPill: HTMLDivElement;
   private readonly vialsContainer: HTMLDivElement;
-  private readonly vesselFill: HTMLDivElement;
-  private readonly vesselLabel: HTMLSpanElement;
+  private readonly vesselCaption: HTMLDivElement;
   private readonly resStrip: HTMLDivElement;
+
+  // Diegetic SVG gauge elements
+  private readonly svgHpFill: SVGRectElement;
+  private readonly svgHpGradStop1: SVGStopElement;
+  private readonly svgHpGradStop2: SVGStopElement;
+  private readonly svgFlameOuter: SVGPathElement;
+  private readonly svgFlameInner: SVGPathElement;
+  private readonly svgFlaskFill: SVGRectElement;
 
   private readonly minimapBox: HTMLDivElement;
   private readonly minimapCanvas: HTMLCanvasElement;
   private readonly minimapCtx: CanvasRenderingContext2D | null;
+  private readonly minimapHint: HTMLDivElement;
   private readonly timerBox: HTMLDivElement;
   private readonly legendBox: HTMLDivElement;
 
   private readonly toastEl: HTMLDivElement;
+  private readonly toastTextEl: HTMLSpanElement;
   private readonly interactEl: HTMLDivElement;
 
+  // Boss spear-bar elements
   private readonly bossBar: HTMLDivElement;
   private readonly bossNameEl: HTMLSpanElement;
   private readonly bossSubEl: HTMLSpanElement;
   private readonly bossPhaseEl: HTMLSpanElement;
-  private readonly bossFillEl: HTMLDivElement;
+  private readonly bossFillRect: SVGRectElement;
+  private readonly bossNotchesGroup: SVGGElement;
 
+  // Curved brass Active-Reload arc elements (s_light_match_ui style)
   private readonly healRingEl: HTMLDivElement;
   private readonly healZoneArc: SVGPathElement;
-  private readonly healNeedle: SVGLineElement;
+  private readonly healPointer: SVGCircleElement;
+  private readonly healPointerGlow: SVGCircleElement;
   private readonly healHintEl: HTMLDivElement;
 
-  // Cached values to prevent redundant DOM mutations
+  // Cached values to prevent redundant DOM mutations at 120 FPS
   private lastRoomId = '';
   private roomBannerTimer = 0;
   private lastLegendKey = '';
   private lastVialKey = '';
   private lastResKey = '';
   private lastMinimapKey = '';
+  private lastBossNotchKey = '';
+  private lastMinimapHintKey = '';
 
   constructor(parent: HTMLElement) {
     ensureStorybookUiStyles();
@@ -368,83 +334,120 @@ export class HudOverlay {
     this.root.className = 'kd-hud-root';
     this.root.style.display = 'none';
 
-    // ---- Top-Left: Matchstick Flame HP, Vials, Vessel Gauge, Resources ----
+    // ---- Top-Left: Ornate Diegetic Bronze Crest + Quill HP Bar + Matchstick + Diamond Vials ----
     const tl = document.createElement('div');
     tl.className = 'kd-hud-tl';
 
-    const flameCard = document.createElement('div');
-    flameCard.className = 'kd-flame-card';
-    flameCard.innerHTML = `
-      <svg width="28" height="44" viewBox="0 0 28 44" aria-hidden="true">
-        <rect x="11" y="20" width="6" height="22" rx="2" fill="#cfa46f" stroke="#140d10" stroke-width="1.5"/>
-        <ellipse cx="14" cy="19" rx="5" ry="4" fill="#c43a2a" stroke="#140d10" stroke-width="1.2"/>
-        <path class="kd-flame-icon" d="M14 2 C21 10 21 17 14 20 C7 17 7 10 14 2 Z" fill="#f7b748"/>
+    const crestWrap = document.createElement('div');
+    crestWrap.className = 'kd-crest-wrap';
+    crestWrap.innerHTML = `
+      <svg width="316" height="106" viewBox="0 0 316 106" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="kdBrassG" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#f2d394"/>
+            <stop offset="48%" stop-color="#b48a52"/>
+            <stop offset="100%" stop-color="#5c4224"/>
+          </linearGradient>
+          <linearGradient id="kdHpG" x1="112" y1="0" x2="296" y2="0" gradientUnits="userSpaceOnUse">
+            <stop class="kd-hp-s1" offset="0%" stop-color="#b65a1c"/>
+            <stop class="kd-hp-s2" offset="100%" stop-color="#f6bc52"/>
+          </linearGradient>
+          <linearGradient id="kdFlaskLiq" x1="0" y1="22" x2="0" y2="66" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#b7f48e"/>
+            <stop offset="55%" stop-color="#56ad54"/>
+            <stop offset="100%" stop-color="#225236"/>
+          </linearGradient>
+          <clipPath id="kdHpClip">
+            <path d="M114 35 L292 35 L304 43 L292 51 L114 51 Z"/>
+          </clipPath>
+          <clipPath id="kdFlaskClip">
+            <path d="M51 22 H67 V30 L76 46 C78 56, 73 64, 59 64 C45 64, 40 56, 42 46 L51 30 Z"/>
+          </clipPath>
+        </defs>
+
+        <!-- Subtle dark atmospheric backing behind quill bar -->
+        <path d="M84 26 L296 26 L312 43 L292 59 L84 59 Z" fill="rgba(7, 9, 15, 0.78)"/>
+
+        <!-- Hanging bronze chains beneath crest -->
+        <path d="M24 52 C38 78, 72 82, 102 60" stroke="#9e7844" stroke-width="2.6" stroke-dasharray="6 4"/>
+        <path d="M24 52 C38 78, 72 82, 102 60" stroke="#f0cd88" stroke-width="1" stroke-dasharray="2 8"/>
+
+        <!-- Ornate Left Bronze Wings framing the Vessel Flask -->
+        <path d="M36 22 C16 20, 8 12, 4 6 C10 18, 14 30, 14 44 C14 58, 10 68, 6 76 C16 68, 28 62, 38 62 Z" fill="url(#kdBrassG)" stroke="#120d0a" stroke-width="1.8"/>
+        <path d="M32 34 L16 44 L32 54 Z" fill="#18151d" stroke="#d9b472" stroke-width="1.3"/>
+
+        <!-- Vessel Flask Glass Chamber -->
+        <path d="M51 22 H67 V30 L76 46 C78 56, 73 64, 59 64 C45 64, 40 56, 42 46 L51 30 Z" fill="#10181b" stroke="#120d0a" stroke-width="2"/>
+        <g clip-path="url(#kdFlaskClip)">
+          <rect class="kd-flask-fill" x="38" y="64" width="44" height="0" fill="url(#kdFlaskLiq)"/>
+          <ellipse cx="52" cy="40" rx="3.2" ry="9" fill="rgba(255,255,255,0.28)" transform="rotate(-14 52 40)"/>
+        </g>
+        <!-- Brass Vessel Collar & Bezel -->
+        <path d="M47 22 H71 M44 33 C36 44, 37 66, 59 66 C81 66, 82 44, 74 33" stroke="url(#kdBrassG)" stroke-width="3.2" stroke-linecap="round"/>
+        <circle cx="59" cy="17" r="4" fill="#e6c078" stroke="#16100a" stroke-width="1.4"/>
+
+        <!-- Angled Charred Matchstick & Living Flame tucked beside flask -->
+        <g transform="translate(86, 12)">
+          <path d="M12 66 L16 22 L21 22 L17 66 Z" fill="#c89e68" stroke="#120c0a" stroke-width="1.4"/>
+          <ellipse cx="18.5" cy="21" rx="4.5" ry="6" fill="#462018" stroke="#120c0a" stroke-width="1.2"/>
+          <g class="kd-svg-flame" style="transform-origin:18.5px 20px;">
+            <path class="kd-flame-outer" d="M18.5 1 C25 10, 25 18, 18.5 22 C12 18, 12 10, 18.5 1 Z" fill="#f5b244"/>
+            <path class="kd-flame-inner" d="M18.5 8 C22 13, 22 18, 18.5 20.5 C15 18, 15 13, 18.5 8 Z" fill="#fff7d4"/>
+          </g>
+        </g>
+
+        <!-- Feathered Quill-Blade HP Track -->
+        <path d="M114 35 L292 35 L304 43 L292 51 L114 51 Z" fill="#0c0d14" stroke="#15100c" stroke-width="2"/>
+        <g clip-path="url(#kdHpClip)">
+          <rect class="kd-hp-rect" x="114" y="34" width="190" height="18" fill="url(#kdHpG)"/>
+          <rect x="114" y="35" width="190" height="4" fill="rgba(255,250,232,0.28)"/>
+        </g>
+        <!-- Brass Spear-Tip & Bezel Frame around HP Track -->
+        <path d="M114 34 L293 34 L308 43 L293 52 L114 52 Z" stroke="url(#kdBrassG)" stroke-width="2.2" fill="none"/>
+        <circle cx="114" cy="43" r="4.5" fill="#f0cb82" stroke="#16100a" stroke-width="1.5"/>
+        <path d="M294 34 L311 43 L294 52 L299 43 Z" fill="#f2cf88" stroke="#16100a" stroke-width="1.2"/>
       </svg>
-      <div style="display:flex;flex-direction:column;gap:4px;">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:12px;">
-          <span style="letter-spacing:0.08em;color:#d6c7a8;">MATCHSTICK FLAME</span>
-          <span class="kd-hp-num" style="font-weight:700;color:#fff2d4;">100 / 100</span>
-        </div>
-        <div class="kd-hp-track"><div class="kd-hp-fill"></div></div>
-        <div class="kd-relight-pill">✦ RELIGHT BUFF +35% DMG</div>
+
+      <div class="kd-hp-readout">
+        <span style="color:#c9b896;font-size:10px;">FLAME</span>
+        <span class="kd-hp-num" style="font-weight:700;color:#fff4dc;">100 / 100</span>
       </div>
+      <div class="kd-vials-row"></div>
+      <div class="kd-relight-pill">RELIGHT +35% DMG</div>
+      <div class="kd-vessel-caption">0/1</div>
     `;
-    this.flameSvgPath = flameCard.querySelector('.kd-flame-icon') as SVGPathElement;
-    this.hpFill = flameCard.querySelector('.kd-hp-fill') as HTMLDivElement;
-    this.hpText = flameCard.querySelector('.kd-hp-num') as HTMLSpanElement;
-    this.relightPill = flameCard.querySelector('.kd-relight-pill') as HTMLDivElement;
-    tl.appendChild(flameCard);
 
-    // Oil Vials + Vessel Gauge row
-    const utilRow = document.createElement('div');
-    utilRow.className = 'kd-row';
-    utilRow.style.padding = '5px 10px';
-    utilRow.style.background = 'rgba(13,12,20,0.78)';
-    utilRow.style.border = '1px solid rgba(216,177,108,0.32)';
-    utilRow.style.borderRadius = '5px';
-
-    this.vialsContainer = document.createElement('div');
-    this.vialsContainer.className = 'kd-row';
-    this.vialsContainer.style.gap = '5px';
-    utilRow.appendChild(this.vialsContainer);
-
-    const vesselWrap = document.createElement('div');
-    vesselWrap.style.display = 'flex';
-    vesselWrap.style.flexDirection = 'column';
-    vesselWrap.style.gap = '2px';
-    vesselWrap.style.marginLeft = 'auto';
-
-    this.vesselLabel = document.createElement('span');
-    this.vesselLabel.style.fontSize = '10px';
-    this.vesselLabel.style.letterSpacing = '0.07em';
-    this.vesselLabel.style.color = '#d9c5a0';
-    this.vesselLabel.textContent = 'VESSEL 0/1';
-    const vBar = document.createElement('div');
-    vBar.className = 'kd-vessel-bar';
-    this.vesselFill = document.createElement('div');
-    this.vesselFill.className = 'kd-vessel-fill';
-    vBar.appendChild(this.vesselFill);
-    vesselWrap.append(this.vesselLabel, vBar);
-    utilRow.appendChild(vesselWrap);
-    tl.appendChild(utilRow);
+    this.hpText = crestWrap.querySelector('.kd-hp-num') as HTMLSpanElement;
+    this.relightPill = crestWrap.querySelector('.kd-relight-pill') as HTMLDivElement;
+    this.vialsContainer = crestWrap.querySelector('.kd-vials-row') as HTMLDivElement;
+    this.vesselCaption = crestWrap.querySelector('.kd-vessel-caption') as HTMLDivElement;
+    this.svgHpFill = crestWrap.querySelector('.kd-hp-rect') as SVGRectElement;
+    this.svgHpGradStop1 = crestWrap.querySelector('.kd-hp-s1') as SVGStopElement;
+    this.svgHpGradStop2 = crestWrap.querySelector('.kd-hp-s2') as SVGStopElement;
+    this.svgFlameOuter = crestWrap.querySelector('.kd-flame-outer') as SVGPathElement;
+    this.svgFlameInner = crestWrap.querySelector('.kd-flame-inner') as SVGPathElement;
+    this.svgFlaskFill = crestWrap.querySelector('.kd-flask-fill') as SVGRectElement;
+    tl.appendChild(crestWrap);
 
     this.resStrip = document.createElement('div');
     this.resStrip.className = 'kd-res-strip';
     tl.appendChild(this.resStrip);
     this.root.appendChild(tl);
 
-    // ---- Top-Right: Minimap, Speedrun Timer, Starter Controls Legend ----
+    // ---- Top-Right: Translucent Cartography Grid Minimap, Timer, Controls Legend ----
     const tr = document.createElement('div');
     tr.className = 'kd-hud-tr';
 
     this.minimapBox = document.createElement('div');
     this.minimapBox.className = 'kd-minimap-box';
     this.minimapCanvas = document.createElement('canvas');
-    this.minimapCanvas.width = 180;
-    this.minimapCanvas.height = 104;
+    this.minimapCanvas.width = 188;
+    this.minimapCanvas.height = 108;
     this.minimapCanvas.style.display = 'block';
     this.minimapCtx = this.minimapCanvas.getContext('2d');
-    this.minimapBox.appendChild(this.minimapCanvas);
+    this.minimapHint = document.createElement('div');
+    this.minimapHint.className = 'kd-minimap-hint';
+    this.minimapBox.append(this.minimapCanvas, this.minimapHint);
     tr.appendChild(this.minimapBox);
 
     this.timerBox = document.createElement('div');
@@ -459,45 +462,95 @@ export class HudOverlay {
     // ---- Center Toast & Contextual Interact Prompt ----
     this.toastEl = document.createElement('div');
     this.toastEl.className = 'kd-toast';
+    const topRule = document.createElement('div');
+    topRule.className = 'kd-toast-rule';
+    this.toastTextEl = document.createElement('span');
+    const botRule = document.createElement('div');
+    botRule.className = 'kd-toast-rule';
+    this.toastEl.append(topRule, this.toastTextEl, botRule);
     this.root.appendChild(this.toastEl);
 
     this.interactEl = document.createElement('div');
     this.interactEl.className = 'kd-interact-prompt';
     this.root.appendChild(this.interactEl);
 
-    // ---- Bottom-Center: Boss Health Bar & Gothic Title Banner ----
+    // ---- Bottom-Center: Tapered Antique Brass Spear Boss Bar (`s_healthbar_boss` style) ----
     this.bossBar = document.createElement('div');
     this.bossBar.className = 'kd-boss-bar';
     this.bossBar.innerHTML = `
       <div class="kd-boss-header">
         <div>
           <span class="kd-boss-name"></span>
-          <span class="kd-boss-sub" style="margin-left:10px;font-size:12px;font-style:italic;color:#bda98b;"></span>
+          <span class="kd-boss-sub" style="margin-left:10px;font-size:12px;font-style:italic;color:#c7b494;"></span>
         </div>
         <span class="kd-boss-phase">PHASE I</span>
       </div>
-      <div class="kd-boss-track"><div class="kd-boss-fill"></div></div>
+      <svg width="100%" height="50" viewBox="0 0 680 50" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+          <linearGradient id="kdBossBrass" x1="0" y1="0" x2="0" y2="30" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#f4d698"/>
+            <stop offset="50%" stop-color="#b5894e"/>
+            <stop offset="100%" stop-color="#5d4121"/>
+          </linearGradient>
+          <linearGradient id="kdBossFill" x1="36" y1="0" x2="644" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#6b1420"/>
+            <stop offset="55%" stop-color="#bd2d3b"/>
+            <stop offset="100%" stop-color="#f27a54"/>
+          </linearGradient>
+          <clipPath id="kdBossTrackClip">
+            <rect x="38" y="15" width="604" height="12" rx="2"/>
+          </clipPath>
+        </defs>
+        <!-- Decorative hanging bronze chains -->
+        <path d="M56 28 C140 44, 240 44, 326 32" stroke="#9e7642" stroke-width="2" stroke-dasharray="5 3" fill="none"/>
+        <path d="M354 32 C440 44, 540 44, 624 28" stroke="#9e7642" stroke-width="2" stroke-dasharray="5 3" fill="none"/>
+        <!-- Spear end tips -->
+        <path d="M6 21 L38 13 L38 29 Z" fill="url(#kdBossBrass)" stroke="#120c08" stroke-width="1.5"/>
+        <path d="M674 21 L642 13 L642 29 Z" fill="url(#kdBossBrass)" stroke="#120c08" stroke-width="1.5"/>
+        <!-- Dark obsidian track & crimson fill -->
+        <rect x="38" y="14" width="604" height="14" fill="#0c070d" stroke="url(#kdBossBrass)" stroke-width="2.4"/>
+        <g clip-path="url(#kdBossTrackClip)">
+          <rect class="kd-boss-fill-rect" x="38" y="15" width="604" height="12" fill="url(#kdBossFill)"/>
+          <rect x="38" y="15" width="604" height="3.5" fill="rgba(255,234,218,0.24)"/>
+        </g>
+        <!-- Phase threshold divider notches -->
+        <g class="kd-boss-notches"></g>
+        <!-- Central Brass Crest & Skull Ornament -->
+        <path d="M326 28 L340 40 L354 28 Z" fill="url(#kdBossBrass)" stroke="#140d08" stroke-width="1.4"/>
+        <circle cx="340" cy="12" r="9" fill="#ebe0ca" stroke="#18100a" stroke-width="1.8"/>
+        <circle cx="337" cy="11.5" r="1.9" fill="#18100a"/>
+        <circle cx="343" cy="11.5" r="1.9" fill="#18100a"/>
+      </svg>
     `;
     this.bossNameEl = this.bossBar.querySelector('.kd-boss-name') as HTMLSpanElement;
     this.bossSubEl = this.bossBar.querySelector('.kd-boss-sub') as HTMLSpanElement;
     this.bossPhaseEl = this.bossBar.querySelector('.kd-boss-phase') as HTMLSpanElement;
-    this.bossFillEl = this.bossBar.querySelector('.kd-boss-fill') as HTMLDivElement;
+    this.bossFillRect = this.bossBar.querySelector('.kd-boss-fill-rect') as SVGRectElement;
+    this.bossNotchesGroup = this.bossBar.querySelector('.kd-boss-notches') as SVGGElement;
     this.root.appendChild(this.bossBar);
 
-    // ---- World-Projected Oil Vial Active-Reload Timing Ring ----
+    // ---- World-Projected Curved Antique-Brass Active-Reload Arc (`s_light_match_ui` style!) ----
     this.healRingEl = document.createElement('div');
     this.healRingEl.className = 'kd-heal-ring';
     this.healRingEl.innerHTML = `
-      <svg width="92" height="92" viewBox="0 0 92 92">
-        <circle cx="46" cy="46" r="34" fill="rgba(12,10,18,0.72)" stroke="rgba(216,177,108,0.28)" stroke-width="8"/>
-        <path class="kd-heal-zone" fill="none" stroke="#ffcf54" stroke-width="9" stroke-linecap="round"/>
-        <line class="kd-heal-needle" x1="46" y1="46" x2="46" y2="10" stroke="#fff9e2" stroke-width="3.5" stroke-linecap="round"/>
-        <circle cx="46" cy="46" r="5" fill="#f4a442" stroke="#150f16" stroke-width="2"/>
+      <svg width="152" height="68" viewBox="0 0 152 68" fill="none">
+        <!-- Soft dark backing glow -->
+        <path d="M 18 54 A 72 72 0 0 1 134 54" stroke="rgba(6,7,12,0.82)" stroke-width="18" stroke-linecap="round"/>
+        <!-- Outer antique brass bezel -->
+        <path d="M 18 54 A 72 72 0 0 1 134 54" stroke="#c8a262" stroke-width="14" stroke-linecap="round"/>
+        <!-- Inner recessed obsidian glass channel -->
+        <path d="M 18 54 A 72 72 0 0 1 134 54" stroke="#12141e" stroke-width="9" stroke-linecap="round"/>
+        <!-- Golden sweet-spot strike arc -->
+        <path class="kd-heal-zone" d="" stroke="#f5b842" stroke-width="8" stroke-linecap="round"/>
+        <!-- Gliding striker gem -->
+        <circle class="kd-heal-ptr-glow" cx="76" cy="18" r="10" fill="rgba(255,232,148,0.48)"/>
+        <circle class="kd-heal-ptr" cx="76" cy="18" r="5" fill="#fffbe6" stroke="#18110a" stroke-width="1.6"/>
       </svg>
       <div class="kd-heal-hint">RELEASE IN GOLD</div>
     `;
     this.healZoneArc = this.healRingEl.querySelector('.kd-heal-zone') as SVGPathElement;
-    this.healNeedle = this.healRingEl.querySelector('.kd-heal-needle') as SVGLineElement;
+    this.healPointer = this.healRingEl.querySelector('.kd-heal-ptr') as SVGCircleElement;
+    this.healPointerGlow = this.healRingEl.querySelector('.kd-heal-ptr-glow') as SVGCircleElement;
     this.healHintEl = this.healRingEl.querySelector('.kd-heal-hint') as HTMLDivElement;
     this.root.appendChild(this.healRingEl);
 
@@ -509,6 +562,8 @@ export class HudOverlay {
     bindings: KeyBindings,
     playerScreenPos: { x: number; y: number },
     dt: number,
+    activeDevice: InputDevice = 'KEYBOARD',
+    gamepadStyle: GamepadStyle = 'XBOX',
   ): void {
     const visible = state.screen === 'PLAYING';
     this.root.style.display = visible ? 'block' : 'none';
@@ -516,87 +571,94 @@ export class HudOverlay {
 
     const p = state.player;
     const hpFrac = p.maxHp > 0 ? Math.max(0, Math.min(1, p.hp / p.maxHp)) : 0;
-    const hpPct = (hpFrac * 100).toFixed(1);
 
-    // Matchstick Flame color reflects HP dynamically
-    const flameColor =
-      p.relightBuffTicks > 0
-        ? '#ffe878'
-        : hpFrac >= 0.5
-          ? '#f5ae42'
-          : hpFrac >= 0.25
-            ? '#ea6a28'
-            : '#df2e30';
-    this.flameSvgPath.setAttribute('fill', flameColor);
-    this.hpFill.style.width = `${hpPct}%`;
-    this.hpFill.style.background =
-      p.relightBuffTicks > 0
-        ? 'linear-gradient(90deg, #e09826 0%, #fff08c 100%)'
-        : hpFrac >= 0.5
-          ? 'linear-gradient(90deg, #b85e1e 0%, #f5b446 100%)'
-          : hpFrac >= 0.25
-            ? 'linear-gradient(90deg, #9c2b1a 0%, #ee782b 100%)'
-            : 'linear-gradient(90deg, #6e1018 0%, #e03235 100%)';
+    // 1. Living Matchstick Flame Health Bar & SVG Matchstick Flame
+    const relight = p.relightBuffTicks > 0;
+    const s1 = relight ? '#d68c20' : hpFrac >= 0.5 ? '#b65a1c' : hpFrac >= 0.25 ? '#962916' : '#640f16';
+    const s2 = relight ? '#fff08c' : hpFrac >= 0.5 ? '#f6bc52' : hpFrac >= 0.25 ? '#ee742a' : '#df2f34';
+    this.svgHpGradStop1.setAttribute('stop-color', s1);
+    this.svgHpGradStop2.setAttribute('stop-color', s2);
+    this.svgHpFill.setAttribute('width', (hpFrac * 190).toFixed(1));
+    this.svgFlameOuter.setAttribute('fill', s2);
+    this.svgFlameInner.setAttribute('fill', relight ? '#ffffff' : hpFrac < 0.25 ? '#ffae70' : '#fff7d4');
+    const flameScale = 0.45 + hpFrac * 0.62 + (relight ? 0.22 : 0);
+    this.svgFlameOuter.parentElement?.setAttribute(
+      'transform',
+      `translate(18.5 21) scale(${flameScale.toFixed(2)}) translate(-18.5 -21)`,
+    );
     this.hpText.textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
 
-    if (p.relightBuffTicks > 0) {
+    // 2. Oil Vial Diamond Crystal Pips (`s_heal_ui1` / `s_heal_ui2` style)
+    if (relight) {
       this.relightPill.style.display = 'block';
-      this.relightPill.textContent = `✦ RELIGHT +35% DMG (${(p.relightBuffTicks / PHYSICS.SIM_HZ).toFixed(1)}s)`;
+      this.relightPill.textContent = `RELIGHT +35% DMG (${(p.relightBuffTicks / PHYSICS.SIM_HZ).toFixed(1)}s)`;
+      this.vialsContainer.style.top = '78px';
     } else {
       this.relightPill.style.display = 'none';
+      this.vialsContainer.style.top = '60px';
     }
 
-    // Oil Vial Pips
     const vialKey = `${p.oilVials}/${p.maxOilVials}`;
     if (vialKey !== this.lastVialKey) {
       this.lastVialKey = vialKey;
-      this.vialsContainer.innerHTML = '';
+      let html = '';
       for (let i = 0; i < p.maxOilVials; i++) {
-        const pip = document.createElement('div');
-        pip.className = i < p.oilVials ? 'kd-vial-pip filled' : 'kd-vial-pip';
-        pip.title = 'Oil Vial';
-        this.vialsContainer.appendChild(pip);
+        html += iconSvg(i < p.oilVials ? 'vial_full' : 'vial_empty', 21);
       }
+      this.vialsContainer.innerHTML = html;
     }
 
-    // Flaming Vessel Charge
+    // 3. Flaming Vessel Liquid Level inside Left Ornate Bronze Flask
     const maxCharge = Math.max(1, p.maxVesselSlots * PHYSICS.VESSEL_MAX_CHARGE);
-    const vesselPct = Math.min(100, (p.vesselCharge / maxCharge) * 100);
+    const chargeFrac = Math.max(0, Math.min(1, p.vesselCharge / maxCharge));
+    const fillH = chargeFrac * 44;
+    this.svgFlaskFill.setAttribute('y', (64 - fillH).toFixed(1));
+    this.svgFlaskFill.setAttribute('height', fillH.toFixed(1));
     const fullBottles = Math.floor(p.vesselCharge / PHYSICS.VESSEL_MAX_CHARGE);
-    this.vesselFill.style.width = `${vesselPct.toFixed(1)}%`;
-    this.vesselLabel.textContent = `VESSEL ${fullBottles}/${p.maxVesselSlots}`;
+    this.vesselCaption.textContent = `VESSEL ${fullBottles}/${p.maxVesselSlots}`;
+    this.vesselCaption.style.color = fullBottles > 0 ? '#c8fca6' : '#96a89c';
 
-    // Resource counters
+    // 4. Resource Strip (zero emojis — bespoke SVG icons!)
     const resKey = `${p.sparks}|${state.progression.goldenFeathers}|${state.progression.spiritsCollected}|${p.workshopTokens}`;
     if (resKey !== this.lastResKey) {
       this.lastResKey = resKey;
       this.resStrip.innerHTML = `
-        <span style="color:#ffcf66;">✦ ${p.sparks}</span>
-        <span style="color:#ffe896;">🪶 ${state.progression.goldenFeathers}/7</span>
-        <span style="color:#a4e6ff;">◌ ${state.progression.spiritsCollected}/20</span>
-        <span style="color:#b8d9c4;">⚙ ${p.workshopTokens}</span>
+        <span class="kd-res-item" style="color:#ffd478;">${iconSvg('spark', 15)} ${p.sparks}</span>
+        <span class="kd-res-item" style="color:#ffe89c;">${iconSvg('feather', 15)} ${state.progression.goldenFeathers}/7</span>
+        <span class="kd-res-item" style="color:#aee8ff;">${iconSvg('spirit', 15)} ${state.progression.spiritsCollected}/20</span>
+        <span class="kd-res-item" style="color:#b8dec8;">${iconSvg('gear', 14)} ${p.workshopTokens}</span>
       `;
     }
 
-    // World-Projected Active-Reload Oil Vial Healing Ring
+    // 5. World-Projected Curved Antique-Brass Active-Reload Arc (`s_light_match_ui`)
     if (p.healingActive) {
       this.healRingEl.style.display = 'flex';
       this.healRingEl.style.left = `${Math.round(playerScreenPos.x)}px`;
-      this.healRingEl.style.top = `${Math.round(playerScreenPos.y - 26)}px`;
+      this.healRingEl.style.top = `${Math.round(playerScreenPos.y - 18)}px`;
 
       const stats = computeTrinketStats(state);
       const zStart = Math.max(0.05, PHYSICS.HEAL_ZONE_START - stats.healZoneHalfWidthBonus);
-      const zEnd = Math.min(0.96, PHYSICS.HEAL_ZONE_END + stats.healZoneHalfWidthBonus);
-      this.healZoneArc.setAttribute('d', this.describeArc(46, 46, 34, zStart * 360, zEnd * 360));
+      const zEnd = Math.min(0.95, PHYSICS.HEAL_ZONE_END + stats.healZoneHalfWidthBonus);
 
-      const needleRad = (p.healProgress * 360 - 90) * (Math.PI / 180);
-      const nx = 46 + Math.cos(needleRad) * 38;
-      const ny = 46 + Math.sin(needleRad) * 38;
-      this.healNeedle.setAttribute('x2', nx.toFixed(1));
-      this.healNeedle.setAttribute('y2', ny.toFixed(1));
+      // Arc spans from -144° to -36° (108° sweep across top) around center (76, 96), radius 72
+      const arcPt = (frac: number): { x: number; y: number } => {
+        const deg = -144 + Math.max(0, Math.min(1, frac)) * 108;
+        const rad = (deg * Math.PI) / 180;
+        return { x: 76 + Math.cos(rad) * 72, y: 96 + Math.sin(rad) * 72 };
+      };
+      const p0 = arcPt(zStart);
+      const p1 = arcPt(zEnd);
+      this.healZoneArc.setAttribute('d', `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} A 72 72 0 0 1 ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`);
+
+      const ptr = arcPt(p.healProgress);
+      this.healPointer.setAttribute('cx', ptr.x.toFixed(1));
+      this.healPointer.setAttribute('cy', ptr.y.toFixed(1));
+      this.healPointerGlow.setAttribute('cx', ptr.x.toFixed(1));
+      this.healPointerGlow.setAttribute('cy', ptr.y.toFixed(1));
 
       const inZone = p.healProgress >= zStart && p.healProgress <= zEnd;
-      this.healZoneArc.setAttribute('stroke', inZone ? '#fff3a8' : '#f2a43b');
+      this.healZoneArc.setAttribute('stroke', inZone ? '#fff5ad' : '#eba438');
+      this.healPointerGlow.setAttribute('fill', inZone ? 'rgba(255,248,176,0.85)' : 'rgba(255,212,126,0.42)');
       this.healHintEl.textContent =
         state.assist.healingMode === 'HOLD_TO_HEAL'
           ? 'HOLDING TO RELIGHT...'
@@ -607,7 +669,7 @@ export class HudOverlay {
       this.healRingEl.style.display = 'none';
     }
 
-    // Boss Health Bar & Gothic Title Banner
+    // 6. Tapered Antique-Brass Boss Spear Bar + Phase Notches
     if (state.boss && state.boss.active && !state.boss.defeated) {
       const def = getBossDef(state.boss.id);
       this.bossBar.style.display = 'flex';
@@ -615,13 +677,27 @@ export class HudOverlay {
       this.bossSubEl.textContent = def?.title ?? '';
       this.bossPhaseEl.textContent =
         state.boss.phase === 3 ? 'PHASE III' : state.boss.phase === 2 ? 'PHASE II' : 'PHASE I';
-      const pct = state.boss.maxHp > 0 ? Math.max(0, Math.min(100, (state.boss.hp / state.boss.maxHp) * 100)) : 0;
-      this.bossFillEl.style.width = `${pct.toFixed(1)}%`;
+      const frac = state.boss.maxHp > 0 ? Math.max(0, Math.min(1, state.boss.hp / state.boss.maxHp)) : 0;
+      this.bossFillRect.setAttribute('width', (frac * 604).toFixed(1));
+
+      const notchKey = `${state.boss.id}:${state.boss.maxHp}`;
+      if (notchKey !== this.lastBossNotchKey) {
+        this.lastBossNotchKey = notchKey;
+        const thresholds = def?.phaseThresholds ?? [];
+        this.bossNotchesGroup.innerHTML = thresholds
+          .map((hpMark) => {
+            const r = state.boss!.maxHp > 0 ? hpMark / state.boss!.maxHp : 0;
+            if (r <= 0.02 || r >= 0.98) return '';
+            const nx = 38 + r * 604;
+            return `<line x1="${nx.toFixed(1)}" y1="13" x2="${nx.toFixed(1)}" y2="29" stroke="#f5dca2" stroke-width="2" stroke-opacity="0.85"/>`;
+          })
+          .join('');
+      }
     } else {
       this.bossBar.style.display = 'none';
     }
 
-    // Room change banner toast
+    // 7. Room Change Banner Toast
     if (state.roomId !== this.lastRoomId) {
       this.lastRoomId = state.roomId;
       this.roomBannerTimer = 3.2;
@@ -631,14 +707,14 @@ export class HudOverlay {
     }
 
     if (state.toastTicks > 0 && state.toastText) {
-      this.toastEl.textContent = state.toastText;
+      this.toastTextEl.textContent = state.toastText;
       this.toastEl.style.opacity = '1';
     } else if (this.roomBannerTimer > 0) {
       const room = getRoom(state.roomId);
       const biome = getBiome(state.biomeId);
       const bName = biome?.name ?? state.biomeId;
       const rName = room?.name ?? state.roomId;
-      this.toastEl.textContent = rName.toLowerCase().startsWith(bName.toLowerCase())
+      this.toastTextEl.textContent = rName.toLowerCase().startsWith(bName.toLowerCase())
         ? rName
         : `${bName} — ${rName}`;
       this.toastEl.style.opacity = Math.min(1, this.roomBannerTimer).toFixed(2);
@@ -646,18 +722,26 @@ export class HudOverlay {
       this.toastEl.style.opacity = '0';
     }
 
-    // Contextual interact prompt
-    const interactText = this.getNearbyInteractHint(state, bindings);
-    if (interactText) {
-      this.interactEl.style.display = 'block';
-      this.interactEl.textContent = interactText;
+    // 8. Contextual Interact Prompt (Device-Adaptive!)
+    const interactHtml = this.getNearbyInteractHint(state, bindings, activeDevice, gamepadStyle);
+    if (interactHtml) {
+      this.interactEl.style.display = 'flex';
+      this.interactEl.innerHTML = interactHtml;
     } else {
       this.interactEl.style.display = 'none';
     }
 
-    // Top-right Minimap
+    // 9. Top-Right Translucent Cartography Minimap
     this.minimapBox.style.display = state.assist.showMinimap ? 'block' : 'none';
     if (state.assist.showMinimap) {
+      const mhKey = `${activeDevice}:${gamepadStyle}:${bindings.map[0] ?? ''}`;
+      if (mhKey !== this.lastMinimapHintKey) {
+        this.lastMinimapHintKey = mhKey;
+        this.minimapHint.innerHTML =
+          activeDevice === 'GAMEPAD'
+            ? `<span class="kd-glyph-pad shoulder">${gamepadStyle === 'PLAYSTATION' ? 'SHARE' : gamepadStyle === 'NINTENDO' ? '−' : 'VIEW'}</span>`
+            : `<span class="kd-kbd">${formatKeyCode(bindings.map[0] ?? 'Tab')}</span>`;
+      }
       const mmKey = `${state.roomId}:${state.progression.visitedRooms.length}:${Math.round(p.x / 64)},${Math.round(p.y / 64)}`;
       if (mmKey !== this.lastMinimapKey) {
         this.lastMinimapKey = mmKey;
@@ -665,7 +749,7 @@ export class HudOverlay {
       }
     }
 
-    // Speedrun / Mode Split Timer
+    // 10. Speedrun / Mode Split Timer
     const showTimer =
       state.assist.speedrunMode ||
       state.modeState.mode === 'BOSS_RUSH' ||
@@ -689,29 +773,55 @@ export class HudOverlay {
       this.timerBox.style.display = 'none';
     }
 
-    // Subtle controls legend in r_Well_01
+    // 11. Starter Controls Legend in r_Well_01 (Auto-adapts Keyboard vs Controller!)
     const showLegend = state.roomId === START_ROOM_ID;
     this.legendBox.style.display = showLegend ? 'block' : 'none';
     if (showLegend) {
-      const k = `${bindings.jump[0]}|${bindings.attack[0]}|${bindings.slide[0]}|${bindings.heal[0]}|${bindings.special[0]}|${bindings.slingshot[0]}|${bindings.map[0]}`;
+      const k = `${activeDevice}|${gamepadStyle}|${bindings.jump[0]}|${bindings.attack[0]}|${bindings.slide[0]}|${bindings.heal[0]}|${bindings.special[0]}|${bindings.slingshot[0]}|${bindings.map[0]}`;
       if (k !== this.lastLegendKey) {
         this.lastLegendKey = k;
-        const fmt = (arr: string[]): string => formatKeyCode(arr[0] ?? '');
-        this.legendBox.innerHTML = `
-          <div style="color:#f4c56a;font-weight:700;letter-spacing:0.08em;margin-bottom:4px;">CONTROLS</div>
-          <div>Move <span class="kd-kbd">${fmt(bindings.left)}</span><span class="kd-kbd">${fmt(bindings.right)}</span> · Jump <span class="kd-kbd">${fmt(bindings.jump)}</span></div>
-          <div>Match Slash <span class="kd-kbd">${fmt(bindings.attack)}</span> · Slide <span class="kd-kbd">${fmt(bindings.slide)}</span></div>
-          <div>Oil Heal <span class="kd-kbd">${fmt(bindings.heal)}</span> · Vessel <span class="kd-kbd">${fmt(bindings.special)}</span></div>
-          <div>Slingshot <span class="kd-kbd">${fmt(bindings.slingshot)}</span> · Map <span class="kd-kbd">${fmt(bindings.map)}</span></div>
-        `;
+        if (activeDevice === 'GAMEPAD') {
+          const ps = gamepadStyle === 'PLAYSTATION';
+          const nin = gamepadStyle === 'NINTENDO';
+          const gA = ps ? '✕' : nin ? 'B' : 'A';
+          const gX = ps ? '□' : nin ? 'Y' : 'X';
+          const gB = ps ? '○' : nin ? 'A' : 'B';
+          const gY = ps ? '△' : nin ? 'X' : 'Y';
+          const gLB = ps ? 'L1' : nin ? 'L' : 'LB';
+          const gRT = ps ? 'R2' : nin ? 'ZR' : 'RT';
+          this.legendBox.innerHTML = `
+            <div style="color:#ecc878;font-weight:700;letter-spacing:0.12em;margin-bottom:4px;">CONTROLLER</div>
+            <div>Move <span class="kd-glyph-pad">L</span> · Jump <span class="kd-glyph-pad btn-a">${gA}</span></div>
+            <div>Slash <span class="kd-glyph-pad btn-x">${gX}</span> · Slide <span class="kd-glyph-pad btn-b">${gB}</span></div>
+            <div>Oil Heal <span class="kd-glyph-pad trigger">${gRT}</span> · Vessel <span class="kd-glyph-pad btn-y">${gY}</span></div>
+            <div>Slingshot <span class="kd-glyph-pad shoulder">${gLB}</span> · Interact <span class="kd-glyph-pad">▲</span></div>
+          `;
+        } else {
+          const fmt = (arr: string[]): string => formatKeyCode(arr[0] ?? '');
+          this.legendBox.innerHTML = `
+            <div style="color:#ecc878;font-weight:700;letter-spacing:0.12em;margin-bottom:4px;">CONTROLS</div>
+            <div>Move <span class="kd-kbd">${fmt(bindings.left)}</span><span class="kd-kbd">${fmt(bindings.right)}</span> · Jump <span class="kd-kbd">${fmt(bindings.jump)}</span></div>
+            <div>Slash <span class="kd-kbd">${fmt(bindings.attack)}</span> · Slide <span class="kd-kbd">${fmt(bindings.slide)}</span></div>
+            <div>Oil Heal <span class="kd-kbd">${fmt(bindings.heal)}</span> · Vessel <span class="kd-kbd">${fmt(bindings.special)}</span></div>
+            <div>Slingshot <span class="kd-kbd">${fmt(bindings.slingshot)}</span> · Map <span class="kd-kbd">${fmt(bindings.map)}</span></div>
+          `;
+        }
       }
     }
   }
 
-  private getNearbyInteractHint(state: SimState, bindings: KeyBindings): string | null {
+  private getNearbyInteractHint(
+    state: SimState,
+    bindings: KeyBindings,
+    activeDevice: InputDevice,
+    _gamepadStyle: GamepadStyle,
+  ): string | null {
     const room = getRoom(state.roomId);
     if (!room) return null;
-    const keyLabel = formatKeyCode(bindings.interact[0] ?? 'KeyE');
+    const badge =
+      activeDevice === 'GAMEPAD'
+        ? `<span class="kd-glyph-pad">▲</span>`
+        : `<span class="kd-kbd">${formatKeyCode(bindings.interact[0] ?? 'KeyE')}</span>`;
     const px = state.player.x;
     const py = state.player.y;
     for (let i = 0; i < room.props.length; i++) {
@@ -719,13 +829,20 @@ export class HudOverlay {
       const dx = Math.abs(prop.x - px);
       const dy = Math.abs(prop.y - py);
       if (dx > 180 || dy > 160) continue;
-      if (prop.kind === 'save_tent') return `[${keyLabel}] Rest at Save Tent`;
-      if (prop.kind === 'npc') return `[${keyLabel}] Speak with ${prop.npcId?.replace('_', ' ') ?? 'Traveller'}`;
-      if (prop.kind === 'water_vessel_dock') {
-        return state.player.ridingWaterVessel ? `[${keyLabel}] Disembark Vessel` : `[${keyLabel}] Board Water Vessel`;
+      if (prop.kind === 'save_tent') return `${badge} <span>Rest at Save Tent</span>`;
+      if (prop.kind === 'npc') {
+        const npcName = (prop.npcId ?? 'Traveller')
+          .replace(/_/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+        return `${badge} <span>Speak with ${npcName}</span>`;
       }
-      if (prop.kind === 'switch') return `[${keyLabel}] Flip Switch`;
-      if (prop.kind === 'signpost' && prop.text) return prop.text;
+      if (prop.kind === 'water_vessel_dock') {
+        return state.player.ridingWaterVessel
+          ? `${badge} <span>Disembark Vessel</span>`
+          : `${badge} <span>Board Water Vessel</span>`;
+      }
+      if (prop.kind === 'switch') return `${badge} <span>Flip Switch</span>`;
+      if (prop.kind === 'signpost' && prop.text) return `<span>${prop.text}</span>`;
     }
     return null;
   }
@@ -736,8 +853,24 @@ export class HudOverlay {
     const w = this.minimapCanvas.width;
     const h = this.minimapCanvas.height;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#0d0b14';
+    ctx.fillStyle = 'rgba(6, 9, 15, 0.92)';
     ctx.fillRect(0, 0, w, h);
+
+    // Subtle cartography gridlines matching s_minimap_bg
+    ctx.strokeStyle = 'rgba(116, 166, 182, 0.14)';
+    ctx.lineWidth = 1;
+    for (let gx = 16; gx < w; gx += 18) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, h);
+      ctx.stroke();
+    }
+    for (let gy = 16; gy < h; gy += 18) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+      ctx.stroke();
+    }
 
     const curr = getRoom(state.roomId);
     if (!curr) return;
@@ -756,33 +889,24 @@ export class HudOverlay {
       if (rx + rw < 0 || rx > w || ry + rh < 0 || ry > h) continue;
 
       const biome = getBiome(r.biomeId);
-      ctx.fillStyle = r.id === state.roomId ? '#d89b42' : biome?.palette.tileFill ?? '#4c495c';
+      ctx.fillStyle = r.id === state.roomId ? '#d69942' : biome?.palette.tileHighlight ?? '#4c5968';
+      ctx.globalAlpha = r.id === state.roomId ? 0.92 : 0.72;
       ctx.fillRect(rx + 1, ry + 1, rw - 2, rh - 2);
-      ctx.strokeStyle = r.id === state.roomId ? '#fff2c2' : 'rgba(220,196,154,0.45)';
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = r.id === state.roomId ? '#fff4c8' : 'rgba(218, 206, 178, 0.52)';
       ctx.lineWidth = r.id === state.roomId ? 1.5 : 1;
       ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
     }
 
-    // Player pulse dot inside current room
+    // Player beacon inside current room
     const prW = Math.max(1, curr.cols * PHYSICS.TILE_SIZE);
     const prH = Math.max(1, curr.rows * PHYSICS.TILE_SIZE);
     const px = w * 0.5 + (curr.mapPos.x - cx + (state.player.x / prW) * curr.mapPos.w) * scale;
     const py = h * 0.5 + (curr.mapPos.y - cy + (state.player.y / prH) * curr.mapPos.h) * scale;
-    ctx.fillStyle = '#fff5bd';
+    ctx.fillStyle = '#fff8c8';
     ctx.beginPath();
-    ctx.arc(px, py, 3, 0, Math.PI * 2);
+    ctx.arc(px, py, 3.2, 0, Math.PI * 2);
     ctx.fill();
-  }
-
-  private describeArc(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
-    const s = ((startDeg - 90) * Math.PI) / 180;
-    const e = ((endDeg - 90) * Math.PI) / 180;
-    const sx = cx + r * Math.cos(s);
-    const sy = cy + r * Math.sin(s);
-    const ex = cx + r * Math.cos(e);
-    const ey = cy + r * Math.sin(e);
-    const largeArc = endDeg - startDeg > 180 ? 1 : 0;
-    return `M ${sx.toFixed(1)} ${sy.toFixed(1)} A ${r} ${r} 0 ${largeArc} 1 ${ex.toFixed(1)} ${ey.toFixed(1)}`;
   }
 
   public dispose(): void {

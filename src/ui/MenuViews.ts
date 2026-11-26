@@ -1,9 +1,12 @@
 /**
- * Krunked Dweller — Gothic Storybook Menu Views
+ * Krunked Dweller — Dark Fairy-Tale Gothic Storybook Menu Views
  *
- * Covers Title Screen (+ Custom Pack Control Bar & Folder Picker), Pause & Options
- * (Video/Frame Pacing/Asset Mode/Audio/Assist/Keybinds), Boss Rush Selector,
- * Time Trial Selector, Game Over, and Victory / Credits.
+ * Full Gamepad + Keyboard spatial focus navigation across EVERY menu:
+ * - Atmospheric Floating Title Screen with botanical corner laurels, bespoke
+ *   bone-and-ember SVG title emblem with burning matchstick, `[ ]` glowing
+ *   selection brackets, difficulty cycler, and unobtrusive Asset Pack bar.
+ * - Ornate Brass-and-Bone Pause & Options (LB/RB tab switch, slider D-Pad adjust).
+ * - Boss Rush Gauntlet, Time Trials, Game Over, and Victory / Credits.
  */
 
 import type {
@@ -26,8 +29,22 @@ import { TIME_TRIALS } from '../data/shopAndMail.ts';
 import { TRINKETS } from '../data/trinkets.ts';
 import { getBiome } from '../data/biomes.ts';
 import { getRoom, ROOMS } from '../data/world.ts';
-import { formatKeyCode, type BindableAction } from '../input/InputManager.ts';
+import {
+  formatKeyCode,
+  type BindableAction,
+  type GamepadStyle,
+  type InputDevice,
+  type UiNavState,
+} from '../input/InputManager.ts';
 import { ensureStorybookUiStyles, formatClockTicks } from './HudOverlay.ts';
+import {
+  buildBotanicalLaurelSvg,
+  decorateGothicPanel,
+  glyphHtml,
+  iconSvg,
+  renderPromptBar,
+} from './StorybookTheme.ts';
+import { MenuFocusManager, type FocusAudioHooks } from './MenuFocusManager.ts';
 
 export interface CustomPackStatus {
   mode: AssetMode;
@@ -58,6 +75,7 @@ export interface MenuCallbacks {
   onStartKeyCapture: (action: BindableAction, onCaptured: (code: string) => void) => void;
   onStartBossRush: (bossId?: BossId) => void;
   onStartTimeTrial: (trialId: string) => void;
+  audioCues?: FocusAudioHooks;
 }
 
 const ACTION_LABELS: ReadonlyArray<readonly [BindableAction, string]> = [
@@ -77,22 +95,28 @@ const ACTION_LABELS: ReadonlyArray<readonly [BindableAction, string]> = [
 ];
 
 type OptionsTab = 'GAME' | 'VIDEO' | 'AUDIO' | 'ASSIST' | 'KEYS';
+const DIFFICULTIES: readonly Difficulty[] = ['EASY', 'NORMAL', 'HARD'];
 
 export class MenuViews {
   private readonly root: HTMLDivElement;
   private readonly cb: MenuCallbacks;
+  private readonly focus: MenuFocusManager;
   private selectedDifficulty: Difficulty = 'NORMAL';
   private activeOptionsTab: OptionsTab = 'GAME';
   private openedOptionsFromTitle = false;
   private capturingAction: BindableAction | null = null;
   private lastRenderKey = '';
+  private lastScreen: ScreenState | null = null;
 
-  // Persistent hidden folder-picker input
+  private activeDevice: InputDevice = 'KEYBOARD';
+  private gamepadStyle: GamepadStyle = 'XBOX';
+
   private readonly folderInput: HTMLInputElement;
 
   constructor(parent: HTMLElement, callbacks: MenuCallbacks) {
     ensureStorybookUiStyles();
     this.cb = callbacks;
+    this.focus = new MenuFocusManager(callbacks.audioCues);
 
     this.root = document.createElement('div');
     this.root.style.position = 'absolute';
@@ -133,12 +157,85 @@ export class MenuViews {
     this.lastRenderKey = '';
   }
 
+  public getFocusedId(): string | null {
+    return this.focus.getFocusedId();
+  }
+
+  /** Processes controller & keyboard navigation for whichever menu screen is open. */
+  public handleNav(state: SimState, nav: UiNavState): void {
+    if (this.capturingAction) return;
+
+    this.activeDevice = nav.activeDevice;
+    this.gamepadStyle = nav.gamepadStyle;
+
+    const s = state.screen;
+    const isMenu =
+      s === 'TITLE' ||
+      s === 'PAUSE' ||
+      s === 'BOSS_RUSH_SELECT' ||
+      s === 'TIME_TRIAL_SELECT' ||
+      s === 'GAME_OVER' ||
+      s === 'VICTORY';
+    if (!isMenu) return;
+
+    // LB / RB tab switching inside Pause & Options
+    if (s === 'PAUSE' && (nav.tabPrev || nav.tabNext)) {
+      const order: OptionsTab[] = this.openedOptionsFromTitle
+        ? ['VIDEO', 'AUDIO', 'ASSIST', 'KEYS']
+        : ['GAME', 'VIDEO', 'AUDIO', 'ASSIST', 'KEYS'];
+      const idx = Math.max(0, order.indexOf(this.activeOptionsTab));
+      const next = order[(idx + (nav.tabNext ? 1 : -1) + order.length) % order.length];
+      if (next !== this.activeOptionsTab) {
+        this.activeOptionsTab = next;
+        this.focus.setFocusById(`opt_tab_${next}`);
+        this.lastRenderKey = '';
+        this.cb.audioCues?.onMove?.();
+      }
+      return;
+    }
+
+    // Left / Right while focused on the Title Difficulty cycler
+    if (s === 'TITLE' && this.focus.getFocusedId() === 'title_difficulty' && (nav.left || nav.right)) {
+      const idx = DIFFICULTIES.indexOf(this.selectedDifficulty);
+      this.selectedDifficulty = DIFFICULTIES[(idx + (nav.right ? 1 : -1) + DIFFICULTIES.length) % DIFFICULTIES.length];
+      this.lastRenderKey = '';
+      this.cb.audioCues?.onMove?.();
+      return;
+    }
+
+    // Cancel / Back (B / Esc)
+    if (nav.cancel) {
+      if (s === 'PAUSE') {
+        this.cb.audioCues?.onCancel?.();
+        if (this.openedOptionsFromTitle) {
+          this.openedOptionsFromTitle = false;
+          this.cb.onOpenScreen('TITLE');
+        } else {
+          this.cb.onResume();
+        }
+        return;
+      }
+      if (s === 'BOSS_RUSH_SELECT' || s === 'TIME_TRIAL_SELECT') {
+        this.cb.audioCues?.onCancel?.();
+        this.cb.onOpenScreen('TITLE');
+        return;
+      }
+    }
+
+    this.focus.handleNav(nav);
+  }
+
   public update(
     state: SimState,
     settings: PersistedSettings,
     existingSave: SaveSlotData | null,
     packStatus: CustomPackStatus,
+    activeDevice: InputDevice = this.activeDevice,
+    gamepadStyle: GamepadStyle = this.gamepadStyle,
   ): void {
+    this.activeDevice = activeDevice;
+    this.gamepadStyle = gamepadStyle;
+
     const s = state.screen;
     const isMenuScreen =
       s === 'TITLE' ||
@@ -153,12 +250,19 @@ export class MenuViews {
       this.openedOptionsFromTitle = false;
       this.capturingAction = null;
       this.lastRenderKey = '';
+      this.lastScreen = null;
+      this.focus.clear();
       return;
     }
 
     this.root.style.display = 'flex';
+    const screenChanged = s !== this.lastScreen;
+    this.lastScreen = s;
+
     const key = JSON.stringify({
       s,
+      dev: activeDevice,
+      pad: gamepadStyle,
       diff: this.selectedDifficulty,
       stateDiff: state.difficulty,
       tab: this.activeOptionsTab,
@@ -181,8 +285,13 @@ export class MenuViews {
       trialBest: s === 'TIME_TRIAL_SELECT' ? state.progression.timeTrialBestMs : null,
     });
 
-    if (key === this.lastRenderKey) return;
+    if (key === this.lastRenderKey) {
+      this.focus.syncFocus();
+      return;
+    }
     this.lastRenderKey = key;
+
+    const prevFocusId = screenChanged ? undefined : this.focus.getFocusedId() ?? undefined;
 
     switch (s) {
       case 'TITLE':
@@ -206,164 +315,220 @@ export class MenuViews {
       default:
         break;
     }
+
+    this.focus.setContainer(this.root, prevFocusId);
   }
+
+  // ==========================================================================
+  // ATMOSPHERIC FLOATING STORYBOOK TITLE SCREEN (`s_menu_well` / `s_logo` / `s_menu_laurel`)
+  // ==========================================================================
 
   private renderTitle(save: SaveSlotData | null, pack: CustomPackStatus): void {
     this.root.style.background =
-      'radial-gradient(ellipse at 50% 34%, rgba(28, 22, 42, 0.56) 0%, rgba(8, 7, 13, 0.88) 76%)';
+      'radial-gradient(ellipse at 50% 30%, rgba(16, 46, 56, 0.24) 0%, rgba(6, 9, 15, 0.72) 56%, rgba(4, 5, 10, 0.92) 100%)';
     this.root.innerHTML = '';
 
-    const wrap = document.createElement('div');
-    wrap.style.display = 'flex';
-    wrap.style.flexDirection = 'column';
-    wrap.style.alignItems = 'center';
-    wrap.style.gap = '18px';
-    wrap.style.maxWidth = '640px';
-    wrap.style.width = '92vw';
-    wrap.style.padding = '28px 34px';
-    wrap.className = 'kd-panel';
+    const shell = document.createElement('div');
+    shell.style.position = 'relative';
+    shell.style.width = '100%';
+    shell.style.height = '100%';
+    shell.style.display = 'flex';
+    shell.style.flexDirection = 'column';
+    shell.style.alignItems = 'center';
+    shell.style.justifyContent = 'space-between';
+    shell.style.padding = '22px 28px 0';
 
-    // Gothic Title Emblem
-    const emblem = document.createElement('div');
-    emblem.style.textAlign = 'center';
-    emblem.innerHTML = `
-      <div style="font-size:11px;letter-spacing:0.32em;color:#c9a972;text-transform:uppercase;margin-bottom:6px;">
-        A Dark Fairy-Tale Metroidvania
-      </div>
-      <h1 style="margin:0;font-size:clamp(34px,5.2vw,52px);letter-spacing:0.12em;color:#f7ead0;text-shadow:0 4px 20px rgba(244,164,66,0.35),0 2px 4px #000;font-weight:700;">
-        KRUNKED DWELLER
-      </h1>
-      <div style="margin:10px auto 0;width:240px;height:2px;background:linear-gradient(90deg,transparent,#f4b44e,transparent);"></div>
-      <div style="margin-top:7px;font-size:13px;font-style:italic;color:#bda98b;">
-        Carry the matchstick flame through fifteen shadowed realms to bring your kin home.
+    // Delicate antique botanical laurel frame top
+    const topLaurel = document.createElement('div');
+    topLaurel.style.opacity = '0.88';
+    topLaurel.innerHTML = buildBotanicalLaurelSvg(440, 46);
+    shell.appendChild(topLaurel);
+
+    // Center hero stack: Sculpted Bone-and-Ember SVG Emblem + Floating Menu
+    const center = document.createElement('div');
+    center.style.display = 'flex';
+    center.style.flexDirection = 'column';
+    center.style.alignItems = 'center';
+    center.style.gap = '14px';
+    center.style.marginTop = '-10px';
+
+    // Bespoke Gothic Bone-and-Matchstick SVG Title Logo
+    const logoWrap = document.createElement('div');
+    logoWrap.style.textAlign = 'center';
+    logoWrap.innerHTML = `
+      <svg width="560" height="162" viewBox="0 0 560 162" style="max-width:90vw;height:auto;overflow:visible;" aria-label="Krunked Dweller">
+        <defs>
+          <radialGradient id="kdLogoHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#f5a244" stop-opacity="0.24"/>
+            <stop offset="55%" stop-color="#d87b28" stop-opacity="0.08"/>
+            <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="kdLogoBone" x1="0" y1="22" x2="0" y2="146" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#fff8e4"/>
+            <stop offset="52%" stop-color="#f2d69f"/>
+            <stop offset="100%" stop-color="#c99552"/>
+          </linearGradient>
+          <filter id="kdLogoGlow" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="5" result="blur"/>
+            <feMerge>
+              <feMergeNode in="blur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+        </defs>
+        <!-- Soft radial ember halo behind title -->
+        <ellipse cx="280" cy="88" rx="260" ry="74" fill="url(#kdLogoHalo)"/>
+        <!-- Burning matchstick crowning the title emblem -->
+        <g transform="translate(268, 2)">
+          <rect x="9" y="24" width="6" height="24" rx="2" fill="#c7975c" stroke="#18100a" stroke-width="1.4"/>
+          <ellipse cx="12" cy="24" rx="5" ry="5.5" fill="#4f1e18" stroke="#18100a" stroke-width="1.2"/>
+          <g class="kd-svg-flame" style="transform-origin:12px 23px;">
+            <path d="M12 0 C20 11, 20 20, 12 24 C4 20, 4 11, 12 0 Z" fill="#f7b446" filter="url(#kdLogoGlow)"/>
+            <path d="M12 8 C16 14, 16 19, 12 22 C8 19, 8 14, 12 8 Z" fill="#fffce0"/>
+          </g>
+        </g>
+        <text x="280" y="96" text-anchor="middle" fill="url(#kdLogoBone)" stroke="#160f0c" stroke-width="4" paint-order="stroke" filter="url(#kdLogoGlow)"
+          style="font-family:'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;font-size:56px;font-weight:700;letter-spacing:10px;">KRUNKED</text>
+        <text x="280" y="144" text-anchor="middle" fill="url(#kdLogoBone)" stroke="#160f0c" stroke-width="3.6" paint-order="stroke" filter="url(#kdLogoGlow)"
+          style="font-family:'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;font-size:48px;font-weight:700;letter-spacing:13px;">DWELLER</text>
+      </svg>
+      <div style="margin-top:-2px;font-size:12px;font-style:italic;letter-spacing:0.14em;color:#bda98c;text-shadow:0 2px 8px #000;">
+        Carry the matchstick flame through fifteen shadowed realms
       </div>
     `;
-    wrap.appendChild(emblem);
+    center.appendChild(logoWrap);
 
-    // Primary Action Column
-    const actions = document.createElement('div');
-    actions.style.display = 'flex';
-    actions.style.flexDirection = 'column';
-    actions.style.gap = '9px';
-    actions.style.width = '100%';
-    actions.style.maxWidth = '380px';
+    // Floating Typographic Gothic Menu Stack (Clean, console-first `[ ]` brackets!)
+    const menuStack = document.createElement('div');
+    menuStack.style.display = 'flex';
+    menuStack.style.flexDirection = 'column';
+    menuStack.style.alignItems = 'center';
+    menuStack.style.gap = '4px';
+    menuStack.style.marginTop = '4px';
 
     if (save) {
       const roomName = getRoom(save.roomId)?.name ?? save.roomId;
       const contBtn = document.createElement('button');
-      contBtn.className = 'kd-btn kd-btn-primary';
-      contBtn.innerHTML = `CONTINUE <span style="display:block;font-size:11px;font-weight:400;opacity:0.9;">${roomName} · ${save.difficulty} · 🪶 ${save.progression.goldenFeathers}/7</span>`;
+      contBtn.className = 'kd-title-item';
+      contBtn.dataset.focusId = 'title_continue';
+      contBtn.dataset.focusDefault = 'true';
+      contBtn.innerHTML = `
+        <span>CONTINUE</span>
+        <span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:400;letter-spacing:0.08em;color:#d6c09a;margin-top:2px;text-transform:none;">
+          ${roomName} · ${save.difficulty} · ${iconSvg('feather', 13)} ${save.progression.goldenFeathers}/7
+        </span>
+      `;
       contBtn.onclick = () => this.cb.onContinue();
-      actions.appendChild(contBtn);
-    }
-
-    // Difficulty selector + New Game
-    const newRow = document.createElement('div');
-    newRow.style.display = 'flex';
-    newRow.style.flexDirection = 'column';
-    newRow.style.gap = '6px';
-    newRow.style.padding = '10px 12px';
-    newRow.style.background = 'rgba(10, 9, 16, 0.55)';
-    newRow.style.border = '1px solid rgba(216,177,108,0.28)';
-    newRow.style.borderRadius = '5px';
-
-    const diffRow = document.createElement('div');
-    diffRow.style.display = 'flex';
-    diffRow.style.justifyContent = 'center';
-    diffRow.style.gap = '6px';
-    for (const d of ['EASY', 'NORMAL', 'HARD'] as const) {
-      const b = document.createElement('button');
-      b.className = `kd-btn kd-btn-sm ${this.selectedDifficulty === d ? 'kd-btn-active' : ''}`;
-      b.textContent = d;
-      b.onclick = () => {
-        this.selectedDifficulty = d;
-        this.lastRenderKey = '';
-        this.renderTitle(save, pack);
-      };
-      diffRow.appendChild(b);
+      menuStack.appendChild(contBtn);
     }
 
     const newBtn = document.createElement('button');
-    newBtn.className = save ? 'kd-btn' : 'kd-btn kd-btn-primary';
-    newBtn.textContent = `NEW GAME (${this.selectedDifficulty})`;
+    newBtn.className = 'kd-title-item';
+    newBtn.dataset.focusId = 'title_new_game';
+    if (!save) newBtn.dataset.focusDefault = 'true';
+    newBtn.textContent = 'NEW GAME';
     newBtn.onclick = () => this.cb.onNewGame(this.selectedDifficulty);
-    newRow.append(diffRow, newBtn);
-    actions.appendChild(newRow);
+    menuStack.appendChild(newBtn);
 
-    // Secondary modes row
-    const modeRow = document.createElement('div');
-    modeRow.style.display = 'grid';
-    modeRow.style.gridTemplateColumns = '1fr 1fr 1fr';
-    modeRow.style.gap = '8px';
+    // Sleek inline Difficulty Selector (click OR press Left/Right with controller!)
+    const diffBtn = document.createElement('button');
+    diffBtn.className = 'kd-title-item';
+    diffBtn.dataset.focusId = 'title_difficulty';
+    diffBtn.style.fontSize = '13px';
+    diffBtn.style.padding = '5px 26px';
+    diffBtn.style.color = '#e6c98e';
+    diffBtn.innerHTML = `<span>DIFFICULTY &nbsp;◂&nbsp; <b style="color:#fff4d0;">${this.selectedDifficulty}</b> &nbsp;▸</span>`;
+    diffBtn.onclick = () => {
+      const idx = DIFFICULTIES.indexOf(this.selectedDifficulty);
+      this.selectedDifficulty = DIFFICULTIES[(idx + 1) % DIFFICULTIES.length];
+      this.lastRenderKey = '';
+      this.renderTitle(save, pack);
+      this.focus.setContainer(this.root, 'title_difficulty');
+    };
+    menuStack.appendChild(diffBtn);
 
     const rushBtn = document.createElement('button');
-    rushBtn.className = 'kd-btn kd-btn-sm';
+    rushBtn.className = 'kd-title-item';
+    rushBtn.dataset.focusId = 'title_boss_rush';
+    rushBtn.style.fontSize = '16px';
     rushBtn.textContent = 'BOSS RUSH';
     rushBtn.onclick = () => this.cb.onOpenScreen('BOSS_RUSH_SELECT');
+    menuStack.appendChild(rushBtn);
 
     const trialBtn = document.createElement('button');
-    trialBtn.className = 'kd-btn kd-btn-sm';
+    trialBtn.className = 'kd-title-item';
+    trialBtn.dataset.focusId = 'title_time_trials';
+    trialBtn.style.fontSize = '16px';
     trialBtn.textContent = 'TIME TRIALS';
     trialBtn.onclick = () => this.cb.onOpenScreen('TIME_TRIAL_SELECT');
+    menuStack.appendChild(trialBtn);
 
     const optBtn = document.createElement('button');
-    optBtn.className = 'kd-btn kd-btn-sm';
+    optBtn.className = 'kd-title-item';
+    optBtn.dataset.focusId = 'title_options';
+    optBtn.style.fontSize = '16px';
     optBtn.textContent = 'OPTIONS';
     optBtn.onclick = () => this.openOptionsFromTitle();
+    menuStack.appendChild(optBtn);
 
-    modeRow.append(rushBtn, trialBtn, optBtn);
-    actions.appendChild(modeRow);
-    wrap.appendChild(actions);
+    center.appendChild(menuStack);
+    shell.appendChild(center);
 
-    // Custom Pack Control Bar
-    wrap.appendChild(this.buildCustomPackBar(pack));
+    // Bottom Strip: Compact Asset Pack Ribbon + Controller/Keyboard Prompt Bar
+    const footer = document.createElement('div');
+    footer.style.width = '100%';
+    footer.style.display = 'flex';
+    footer.style.flexDirection = 'column';
+    footer.style.alignItems = 'center';
+    footer.style.gap = '10px';
 
-    this.root.appendChild(wrap);
+    footer.appendChild(this.buildCompactAssetBar(pack));
+
+    const promptBar = renderPromptBar(
+      [
+        ['nav', 'Navigate'],
+        ['confirm', 'Select'],
+        ['adjust', 'Difficulty'],
+      ],
+      this.activeDevice,
+      this.gamepadStyle,
+    );
+    promptBar.style.width = '100%';
+    promptBar.style.background = 'linear-gradient(180deg, rgba(6,7,12,0) 0%, rgba(6,7,12,0.88) 40%)';
+    promptBar.style.borderTop = 'none';
+    footer.appendChild(promptBar);
+
+    shell.appendChild(footer);
+    this.root.appendChild(shell);
   }
 
-  private buildCustomPackBar(pack: CustomPackStatus): HTMLDivElement {
+  private buildCompactAssetBar(pack: CustomPackStatus): HTMLDivElement {
     const bar = document.createElement('div');
-    bar.style.width = '100%';
-    bar.style.padding = '11px 14px';
-    bar.style.background = 'rgba(10, 9, 15, 0.72)';
-    bar.style.border = '1px solid rgba(216, 177, 108, 0.34)';
-    bar.style.borderRadius = '5px';
     bar.style.display = 'flex';
-    bar.style.flexDirection = 'column';
+    bar.style.alignItems = 'center';
+    bar.style.justifyContent = 'center';
+    bar.style.flexWrap = 'wrap';
     bar.style.gap = '8px';
-
-    const top = document.createElement('div');
-    top.style.display = 'flex';
-    top.style.justifyContent = 'space-between';
-    top.style.alignItems = 'center';
-    top.style.flexWrap = 'wrap';
-    top.style.gap = '8px';
-
-    const label = document.createElement('span');
-    label.style.fontSize = '11px';
-    label.style.letterSpacing = '0.1em';
-    label.style.color = '#d3be97';
-    label.textContent = 'VISUAL & AUDIO ASSET PACK';
+    bar.style.padding = '7px 14px';
+    bar.style.background = 'rgba(9, 10, 16, 0.78)';
+    bar.style.border = '1px solid rgba(184, 148, 94, 0.34)';
+    bar.style.maxWidth = '92vw';
 
     const badge = document.createElement('span');
     badge.className = 'kd-badge';
-    badge.style.borderColor = pack.available ? 'rgba(126, 212, 148, 0.55)' : 'rgba(216, 177, 108, 0.36)';
-    badge.style.color = pack.effectiveMode === 'CUSTOM_PACK' ? '#a6f0b8' : '#f2dfb8';
+    badge.style.borderColor = pack.available ? 'rgba(126, 212, 148, 0.5)' : 'rgba(184, 148, 94, 0.32)';
+    badge.style.color = pack.effectiveMode === 'CUSTOM_PACK' ? '#a8f0bc' : '#e6d6b6';
     badge.textContent = pack.summaryText;
-    top.append(label, badge);
-
-    const controls = document.createElement('div');
-    controls.style.display = 'flex';
-    controls.style.flexWrap = 'wrap';
-    controls.style.gap = '7px';
 
     const builtinBtn = document.createElement('button');
     builtinBtn.className = `kd-btn kd-btn-sm ${pack.effectiveMode === 'BUILTIN' ? 'kd-btn-active' : ''}`;
+    builtinBtn.dataset.focusId = 'asset_builtin';
     builtinBtn.textContent = 'USE BUILT-IN ART';
     builtinBtn.onclick = () => this.cb.onSetAssetMode('BUILTIN');
 
     const customBtn = document.createElement('button');
     customBtn.className = `kd-btn kd-btn-sm ${pack.effectiveMode === 'CUSTOM_PACK' ? 'kd-btn-active' : ''}`;
+    customBtn.dataset.focusId = 'asset_custom';
     customBtn.textContent = 'USE CUSTOM PACK';
     customBtn.disabled = !pack.available;
     customBtn.title = pack.available
@@ -373,25 +538,27 @@ export class MenuViews {
 
     const loadBtn = document.createElement('button');
     loadBtn.className = 'kd-btn kd-btn-sm';
+    loadBtn.dataset.focusId = 'asset_load';
     loadBtn.textContent = 'LOAD CUSTOM PACK';
     loadBtn.onclick = () => this.folderInput.click();
 
-    controls.append(builtinBtn, customBtn, loadBtn);
+    bar.append(badge, builtinBtn, customBtn, loadBtn);
 
     if (pack.available && (pack.origin === 'folder' || pack.origin === 'indexeddb')) {
       const clearBtn = document.createElement('button');
       clearBtn.className = 'kd-btn kd-btn-sm';
+      clearBtn.dataset.focusId = 'asset_clear';
       clearBtn.textContent = 'CLEAR PACK';
       clearBtn.onclick = () => this.cb.onClearCustomPack();
-      controls.appendChild(clearBtn);
+      bar.appendChild(clearBtn);
     }
-
-    bar.append(top, controls);
 
     if (pack.notice) {
       const msg = document.createElement('div');
+      msg.style.width = '100%';
+      msg.style.textAlign = 'center';
       msg.style.fontSize = '11px';
-      msg.style.color = '#f4b96e';
+      msg.style.color = '#f4be6c';
       msg.textContent = pack.notice;
       bar.appendChild(msg);
     }
@@ -399,35 +566,40 @@ export class MenuViews {
     return bar;
   }
 
+  // ==========================================================================
+  // ORNATE BRASS-AND-BONE PAUSE & OPTIONS MODAL (LB/RB Tabs + D-Pad Sliders)
+  // ==========================================================================
+
   private renderPauseOptions(
     state: SimState,
     settings: PersistedSettings,
     pack: CustomPackStatus,
   ): void {
-    this.root.style.background = 'rgba(7, 6, 12, 0.78)';
+    this.root.style.background = 'rgba(5, 6, 11, 0.8)';
     this.root.innerHTML = '';
 
     const modal = document.createElement('div');
     modal.className = 'kd-panel';
-    modal.style.width = 'min(760px, 94vw)';
+    modal.style.width = 'min(780px, 92vw)';
     modal.style.maxHeight = '88vh';
     modal.style.display = 'flex';
     modal.style.flexDirection = 'column';
-    modal.style.overflow = 'hidden';
+    decorateGothicPanel(modal, true);
 
-    // Header
     const header = document.createElement('div');
     header.style.display = 'flex';
     header.style.justifyContent = 'space-between';
     header.style.alignItems = 'center';
-    header.style.padding = '14px 20px';
-    header.style.borderBottom = '1px solid rgba(216,177,108,0.3)';
-    header.innerHTML = `<div style="font-size:20px;letter-spacing:0.12em;font-weight:700;">${
+    header.style.padding = '15px 22px';
+    header.style.borderBottom = '1px solid rgba(184,148,94,0.34)';
+    header.innerHTML = `<div style="font-size:20px;letter-spacing:0.16em;font-weight:700;color:#f7ead0;">${
       this.openedOptionsFromTitle ? 'OPTIONS' : 'PAUSED & OPTIONS'
     }</div>`;
 
     const closeBtn = document.createElement('button');
     closeBtn.className = 'kd-btn kd-btn-sm kd-btn-primary';
+    closeBtn.dataset.focusId = 'opt_close';
+    closeBtn.dataset.focusDefault = 'true';
     closeBtn.textContent = this.openedOptionsFromTitle ? 'BACK TO TITLE' : 'RESUME';
     closeBtn.onclick = () => {
       if (this.openedOptionsFromTitle) {
@@ -440,7 +612,7 @@ export class MenuViews {
     header.appendChild(closeBtn);
     modal.appendChild(header);
 
-    // Tabs
+    // Tab bar with controller shoulder glyphs
     const tabs: Array<[OptionsTab, string]> = [
       ['GAME', 'Game'],
       ['VIDEO', 'Video & Assets'],
@@ -450,31 +622,53 @@ export class MenuViews {
     ];
     const tabBar = document.createElement('div');
     tabBar.style.display = 'flex';
+    tabBar.style.alignItems = 'center';
     tabBar.style.gap = '6px';
     tabBar.style.padding = '10px 20px';
-    tabBar.style.borderBottom = '1px solid rgba(216,177,108,0.22)';
+    tabBar.style.borderBottom = '1px solid rgba(184,148,94,0.22)';
     tabBar.style.flexWrap = 'wrap';
+
+    const leftHint = document.createElement('span');
+    leftHint.style.opacity = '0.85';
+    leftHint.innerHTML =
+      this.activeDevice === 'GAMEPAD'
+        ? `<span class="kd-glyph-pad shoulder">${this.gamepadStyle === 'PLAYSTATION' ? 'L1' : this.gamepadStyle === 'NINTENDO' ? 'L' : 'LB'}</span>`
+        : `<span class="kd-kbd">Q</span>`;
+    tabBar.appendChild(leftHint);
+
     for (const [id, label] of tabs) {
       if (this.openedOptionsFromTitle && id === 'GAME') continue;
       const tb = document.createElement('button');
       tb.className = `kd-btn kd-btn-sm ${this.activeOptionsTab === id ? 'kd-btn-active' : ''}`;
+      tb.dataset.focusId = `opt_tab_${id}`;
       tb.textContent = label;
       tb.onclick = () => {
         this.activeOptionsTab = id;
         this.capturingAction = null;
         this.lastRenderKey = '';
         this.renderPauseOptions(state, settings, pack);
+        this.focus.setContainer(this.root, `opt_tab_${id}`);
       };
       tabBar.appendChild(tb);
     }
+
+    const rightHint = document.createElement('span');
+    rightHint.style.opacity = '0.85';
+    rightHint.innerHTML =
+      this.activeDevice === 'GAMEPAD'
+        ? `<span class="kd-glyph-pad shoulder">${this.gamepadStyle === 'PLAYSTATION' ? 'R1' : this.gamepadStyle === 'NINTENDO' ? 'R' : 'RB'}</span>`
+        : `<span class="kd-kbd">E</span>`;
+    tabBar.appendChild(rightHint);
     modal.appendChild(tabBar);
 
     const body = document.createElement('div');
+    body.dataset.navScroll = 'true';
     body.style.padding = '18px 22px';
     body.style.overflowY = 'auto';
+    body.style.flex = '1';
     body.style.display = 'flex';
     body.style.flexDirection = 'column';
-    body.style.gap = '14px';
+    body.style.gap = '12px';
 
     if (this.activeOptionsTab === 'GAME') {
       body.appendChild(this.buildGameTab(state));
@@ -487,8 +681,19 @@ export class MenuViews {
     } else {
       body.appendChild(this.buildKeysTab(settings));
     }
-
     modal.appendChild(body);
+
+    const prompts: Array<readonly [Parameters<typeof glyphHtml>[0], string]> = [
+      ['nav', 'Move'],
+      ['confirm', 'Select'],
+      ['tab', 'Switch Tab'],
+      ['back', this.openedOptionsFromTitle ? 'Title' : 'Resume'],
+    ];
+    if (this.activeOptionsTab === 'AUDIO' || this.activeOptionsTab === 'ASSIST') {
+      prompts.splice(2, 0, ['adjust', 'Slider']);
+    }
+    modal.appendChild(renderPromptBar(prompts, this.activeDevice, this.gamepadStyle));
+
     this.root.appendChild(modal);
   }
 
@@ -504,19 +709,23 @@ export class MenuViews {
     const rName = room?.name ?? state.roomId;
     const locLabel = rName.toLowerCase().startsWith(bName.toLowerCase()) ? rName : `${bName} — ${rName}`;
     const info = document.createElement('div');
+    info.style.display = 'flex';
+    info.style.alignItems = 'center';
+    info.style.gap = '8px';
+    info.style.flexWrap = 'wrap';
     info.style.fontSize = '13px';
-    info.style.color = '#cbb99b';
-    info.textContent = `Current Location: ${locLabel} · 🪶 ${state.progression.goldenFeathers}/7 · Bosses ${state.progression.defeatedBosses.length}/13`;
+    info.style.color = '#d3c3a6';
+    info.innerHTML = `<span>Current Realm: <b style="color:#f7ead0;">${locLabel}</b></span> · ${iconSvg('feather', 14)} ${state.progression.goldenFeathers}/7 · ${iconSvg('skull', 14)} Bosses ${state.progression.defeatedBosses.length}/13`;
     wrap.appendChild(info);
 
-    // Live Difficulty Switch
     const diffRow = this.makeSettingRow('Difficulty (Live Scaling)', () => {
       const box = document.createElement('div');
       box.style.display = 'flex';
       box.style.gap = '6px';
-      for (const d of ['EASY', 'NORMAL', 'HARD'] as const) {
+      for (const d of DIFFICULTIES) {
         const b = document.createElement('button');
         b.className = `kd-btn kd-btn-sm ${state.difficulty === d ? 'kd-btn-active' : ''}`;
+        b.dataset.focusId = `game_diff_${d}`;
         b.textContent = d;
         b.onclick = () => this.cb.onDifficultyChange(d);
         box.appendChild(b);
@@ -533,11 +742,13 @@ export class MenuViews {
 
     const mapBtn = document.createElement('button');
     mapBtn.className = 'kd-btn';
-    mapBtn.textContent = 'KINGDOM MAP';
+    mapBtn.dataset.focusId = 'game_open_map';
+    mapBtn.innerHTML = `${iconSvg('compass', 15)} <span>KINGDOM MAP</span>`;
     mapBtn.onclick = () => this.cb.onOpenScreen('MAP');
 
     const saveQuitBtn = document.createElement('button');
     saveQuitBtn.className = 'kd-btn';
+    saveQuitBtn.dataset.focusId = 'game_save_quit';
     saveQuitBtn.textContent = state.modeState.mode === 'CAMPAIGN' ? 'SAVE & RETURN TO TITLE' : 'RETURN TO TITLE';
     saveQuitBtn.onclick = () => this.cb.onSaveAndQuit();
 
@@ -560,6 +771,7 @@ export class MenuViews {
         for (const fps of [30, 60, 120] as TargetFps[]) {
           const b = document.createElement('button');
           b.className = `kd-btn kd-btn-sm ${settings.render.targetFps === fps ? 'kd-btn-active' : ''}`;
+          b.dataset.focusId = `vid_fps_${fps}`;
           b.textContent = `${fps} FPS`;
           b.onclick = () => this.cb.onSettingsChange({ render: { targetFps: fps } });
           box.appendChild(b);
@@ -572,6 +784,7 @@ export class MenuViews {
       this.makeSettingRow('Classic 60 Snap (Disable Sub-Tick Interpolation)', () => {
         const b = document.createElement('button');
         b.className = `kd-btn kd-btn-sm ${settings.render.classicSnap60 ? 'kd-btn-active' : ''}`;
+        b.dataset.focusId = 'vid_snap60';
         b.textContent = settings.render.classicSnap60 ? 'ENABLED' : 'SMOOTH INTERP';
         b.onclick = () =>
           this.cb.onSettingsChange({ render: { classicSnap60: !settings.render.classicSnap60 } });
@@ -579,7 +792,7 @@ export class MenuViews {
       }),
     );
 
-    wrap.appendChild(this.buildCustomPackBar(pack));
+    wrap.appendChild(this.buildCompactAssetBar(pack));
     return wrap;
   }
 
@@ -587,12 +800,13 @@ export class MenuViews {
     const wrap = document.createElement('div');
     wrap.style.display = 'flex';
     wrap.style.flexDirection = 'column';
-    wrap.style.gap = '11px';
+    wrap.style.gap = '10px';
 
     wrap.appendChild(
       this.makeSettingRow('Audio Output', () => {
         const b = document.createElement('button');
         b.className = `kd-btn kd-btn-sm ${settings.audio.muted ? 'kd-btn-active' : ''}`;
+        b.dataset.focusId = 'aud_mute';
         b.textContent = settings.audio.muted ? 'MUTED' : 'UNMUTED';
         b.onclick = () => this.cb.onSettingsChange({ audio: { muted: !settings.audio.muted } });
         return b;
@@ -609,9 +823,18 @@ export class MenuViews {
 
     for (const [key, label] of channels) {
       wrap.appendChild(
-        this.makeSliderRow(label, settings.audio[key], 0, 1, 0.05, `${Math.round(settings.audio[key] * 100)}%`, (v) => {
-          this.cb.onSettingsChange({ audio: { [key]: v } });
-        }),
+        this.makeSliderRow(
+          `aud_${key}`,
+          label,
+          settings.audio[key],
+          0,
+          1,
+          0.05,
+          `${Math.round(settings.audio[key] * 100)}%`,
+          (v) => {
+            this.cb.onSettingsChange({ audio: { [key]: v } });
+          },
+        ),
       );
     }
 
@@ -622,22 +845,24 @@ export class MenuViews {
     const wrap = document.createElement('div');
     wrap.style.display = 'flex';
     wrap.style.flexDirection = 'column';
-    wrap.style.gap = '10px';
+    wrap.style.gap = '9px';
     const a = settings.assist;
 
     wrap.appendChild(
-      this.makeSliderRow('Attack Multiplier', a.attackMultiplier, 0.75, 2.0, 0.05, `${a.attackMultiplier.toFixed(2)}x`, (v) => {
+      this.makeSliderRow('ast_atk', 'Attack Multiplier', a.attackMultiplier, 0.75, 2.0, 0.05, `${a.attackMultiplier.toFixed(2)}x`, (v) => {
         this.cb.onSettingsChange({ assist: { attackMultiplier: v } });
       }),
     );
     wrap.appendChild(
-      this.makeSliderRow('Damage Received', a.damageReceivedMultiplier, 0.25, 1.5, 0.05, `${a.damageReceivedMultiplier.toFixed(2)}x`, (v) => {
+      this.makeSliderRow('ast_dmg', 'Damage Received', a.damageReceivedMultiplier, 0.25, 1.5, 0.05, `${a.damageReceivedMultiplier.toFixed(2)}x`, (v) => {
         this.cb.onSettingsChange({ assist: { damageReceivedMultiplier: v } });
       }),
     );
     wrap.appendChild(
       this.makeSettingRow('Extra Max Health (+40 Flame HP)', () =>
-        this.makeToggleBtn(a.extraMaxHealth, () => this.cb.onSettingsChange({ assist: { extraMaxHealth: !a.extraMaxHealth } })),
+        this.makeToggleBtn('ast_hp', a.extraMaxHealth, () =>
+          this.cb.onSettingsChange({ assist: { extraMaxHealth: !a.extraMaxHealth } }),
+        ),
       ),
     );
     wrap.appendChild(
@@ -648,6 +873,7 @@ export class MenuViews {
         for (const m of ['DEFAULT', 'HOLD_TO_HEAL'] as const) {
           const b = document.createElement('button');
           b.className = `kd-btn kd-btn-sm ${a.healingMode === m ? 'kd-btn-active' : ''}`;
+          b.dataset.focusId = `ast_heal_${m}`;
           b.textContent = m === 'DEFAULT' ? 'ACTIVE-RELOAD' : 'HOLD TO HEAL';
           b.onclick = () => this.cb.onSettingsChange({ assist: { healingMode: m } });
           box.appendChild(b);
@@ -657,13 +883,13 @@ export class MenuViews {
     );
     wrap.appendChild(
       this.makeSettingRow('Photosensitive Mode (Soften Flashes)', () =>
-        this.makeToggleBtn(a.photosensitiveMode, () =>
+        this.makeToggleBtn('ast_photo', a.photosensitiveMode, () =>
           this.cb.onSettingsChange({ assist: { photosensitiveMode: !a.photosensitiveMode } }),
         ),
       ),
     );
     wrap.appendChild(
-      this.makeSliderRow('Screen Shake', a.screenShake, 0, 1, 0.1, `${Math.round(a.screenShake * 100)}%`, (v) => {
+      this.makeSliderRow('ast_shake', 'Screen Shake', a.screenShake, 0, 1, 0.1, `${Math.round(a.screenShake * 100)}%`, (v) => {
         this.cb.onSettingsChange({ assist: { screenShake: v } });
       }),
     );
@@ -675,6 +901,7 @@ export class MenuViews {
         for (const z of [0.85, 1.0, 1.15] as CameraZoom[]) {
           const b = document.createElement('button');
           b.className = `kd-btn kd-btn-sm ${a.cameraZoom === z ? 'kd-btn-active' : ''}`;
+          b.dataset.focusId = `ast_zoom_${z}`;
           b.textContent = `${z.toFixed(2)}x`;
           b.onclick = () => this.cb.onSettingsChange({ assist: { cameraZoom: z } });
           box.appendChild(b);
@@ -684,12 +911,16 @@ export class MenuViews {
     );
     wrap.appendChild(
       this.makeSettingRow('Show Mini-Map', () =>
-        this.makeToggleBtn(a.showMinimap, () => this.cb.onSettingsChange({ assist: { showMinimap: !a.showMinimap } })),
+        this.makeToggleBtn('ast_map', a.showMinimap, () =>
+          this.cb.onSettingsChange({ assist: { showMinimap: !a.showMinimap } }),
+        ),
       ),
     );
     wrap.appendChild(
       this.makeSettingRow('Speedrun Split Timer', () =>
-        this.makeToggleBtn(a.speedrunMode, () => this.cb.onSettingsChange({ assist: { speedrunMode: !a.speedrunMode } })),
+        this.makeToggleBtn('ast_speed', a.speedrunMode, () =>
+          this.cb.onSettingsChange({ assist: { speedrunMode: !a.speedrunMode } }),
+        ),
       ),
     );
 
@@ -700,7 +931,7 @@ export class MenuViews {
     const wrap = document.createElement('div');
     wrap.style.display = 'flex';
     wrap.style.flexDirection = 'column';
-    wrap.style.gap = '7px';
+    wrap.style.gap = '6px';
 
     for (const [action, label] of ACTION_LABELS) {
       const codes = settings.keyBindings[action];
@@ -711,12 +942,15 @@ export class MenuViews {
         box.style.gap = '8px';
 
         const cur = document.createElement('span');
-        cur.style.fontSize = '12px';
-        cur.style.color = '#f0dbb2';
-        cur.textContent = Array.from(new Set(codes.map(formatKeyCode))).join(' / ');
+        cur.style.display = 'inline-flex';
+        cur.style.gap = '4px';
+        cur.innerHTML = Array.from(new Set(codes.map(formatKeyCode)))
+          .map((c) => `<span class="kd-kbd">${c}</span>`)
+          .join('');
 
         const btn = document.createElement('button');
         btn.className = `kd-btn kd-btn-sm ${this.capturingAction === action ? 'kd-btn-primary' : ''}`;
+        btn.dataset.focusId = `key_${action}`;
         btn.textContent = this.capturingAction === action ? 'PRESS KEY...' : 'REBIND';
         btn.onclick = () => {
           this.capturingAction = action;
@@ -738,6 +972,7 @@ export class MenuViews {
 
     const resetBtn = document.createElement('button');
     resetBtn.className = 'kd-btn kd-btn-sm';
+    resetBtn.dataset.focusId = 'key_reset';
     resetBtn.style.alignSelf = 'flex-start';
     resetBtn.style.marginTop = '6px';
     resetBtn.textContent = 'RESET DEFAULT KEYBINDS';
@@ -763,61 +998,73 @@ export class MenuViews {
     return wrap;
   }
 
+  // ==========================================================================
+  // BOSS RUSH, TIME TRIALS, GAME OVER & VICTORY SCREENS
+  // ==========================================================================
+
   private renderBossRushSelect(state: SimState): void {
-    this.root.style.background = 'rgba(8, 7, 13, 0.86)';
+    this.root.style.background = 'rgba(5, 6, 11, 0.86)';
     this.root.innerHTML = '';
 
     const panel = document.createElement('div');
     panel.className = 'kd-panel';
-    panel.style.width = 'min(820px, 94vw)';
+    panel.style.width = 'min(840px, 92vw)';
     panel.style.maxHeight = '88vh';
     panel.style.display = 'flex';
     panel.style.flexDirection = 'column';
-    panel.style.overflow = 'hidden';
+    decorateGothicPanel(panel, true);
 
     const head = document.createElement('div');
     head.style.display = 'flex';
     head.style.justifyContent = 'space-between';
     head.style.alignItems = 'center';
-    head.style.padding = '14px 20px';
-    head.style.borderBottom = '1px solid rgba(216,177,108,0.3)';
-    head.innerHTML = `<div style="font-size:20px;letter-spacing:0.12em;font-weight:700;">BOSS RUSH GAUNTLET</div>`;
+    head.style.padding = '15px 22px';
+    head.style.borderBottom = '1px solid rgba(184,148,94,0.34)';
+    head.innerHTML = `<div style="display:flex;align-items:center;gap:10px;font-size:20px;letter-spacing:0.14em;font-weight:700;">${iconSvg('skull', 20)} <span>BOSS RUSH GAUNTLET</span></div>`;
 
     const back = document.createElement('button');
     back.className = 'kd-btn kd-btn-sm';
+    back.dataset.focusId = 'rush_back';
     back.textContent = 'BACK';
     back.onclick = () => this.cb.onOpenScreen('TITLE');
     head.appendChild(back);
     panel.appendChild(head);
 
     const body = document.createElement('div');
+    body.dataset.navScroll = 'true';
     body.style.padding = '16px 20px';
     body.style.overflowY = 'auto';
+    body.style.flex = '1';
     body.style.display = 'flex';
     body.style.flexDirection = 'column';
     body.style.gap = '12px';
 
-    const gauntletBest = state.progression.bossRushBestMs.GAUNTLET_13;
+    const gauntletBest = state.progression.bossRushBestMs.GAUNTLET_13 ?? state.progression.bossRushBestMs.gauntlet;
     const fullBtn = document.createElement('button');
     fullBtn.className = 'kd-btn kd-btn-primary';
-    fullBtn.innerHTML = `BEGIN FULL 13-BOSS GAUNTLET${
-      gauntletBest ? `<span style="display:block;font-size:11px;font-weight:400;opacity:0.9;">Best Gauntlet: ${(gauntletBest / 1000).toFixed(2)}s</span>` : ''
+    fullBtn.dataset.focusId = 'rush_full';
+    fullBtn.dataset.focusDefault = 'true';
+    fullBtn.style.flexDirection = 'column';
+    fullBtn.innerHTML = `<span>BEGIN FULL 13-BOSS GAUNTLET</span>${
+      gauntletBest ? `<span style="font-size:11px;font-weight:400;opacity:0.9;">Best Gauntlet: ${(gauntletBest / 1000).toFixed(2)}s</span>` : ''
     }`;
     fullBtn.onclick = () => this.cb.onStartBossRush(undefined);
     body.appendChild(fullBtn);
 
     const grid = document.createElement('div');
     grid.style.display = 'grid';
-    grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(228px, 1fr))';
+    grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(234px, 1fr))';
     grid.style.gap = '9px';
+    grid.style.paddingBottom = '14px';
 
     for (let idx = 0; idx < BOSSES.length; idx++) {
       const boss = BOSSES[idx];
       const biome = getBiome(boss.biomeId);
       const card = document.createElement('button');
       card.className = 'kd-btn';
+      card.dataset.focusId = `rush_boss_${boss.id}`;
       card.style.textAlign = 'left';
-      card.style.display = 'flex';
+      card.style.alignItems = 'flex-start';
       card.style.flexDirection = 'column';
       card.style.gap = '3px';
       const best = state.progression.bossRushBestMs[boss.id];
@@ -834,60 +1081,66 @@ export class MenuViews {
 
     body.appendChild(grid);
     panel.appendChild(body);
+    panel.appendChild(
+      renderPromptBar(
+        [
+          ['nav', 'Select Boss'],
+          ['confirm', 'Challenge'],
+          ['back', 'Title'],
+        ],
+        this.activeDevice,
+        this.gamepadStyle,
+      ),
+    );
     this.root.appendChild(panel);
   }
 
   private renderTimeTrialSelect(state: SimState): void {
-    this.root.style.background = 'rgba(8, 7, 13, 0.86)';
+    this.root.style.background = 'rgba(5, 6, 11, 0.86)';
     this.root.innerHTML = '';
 
     const panel = document.createElement('div');
     panel.className = 'kd-panel';
-    panel.style.width = 'min(740px, 94vw)';
+    panel.style.width = 'min(740px, 92vw)';
     panel.style.maxHeight = '86vh';
     panel.style.display = 'flex';
     panel.style.flexDirection = 'column';
-    panel.style.overflow = 'hidden';
+    decorateGothicPanel(panel, true);
 
     const head = document.createElement('div');
     head.style.display = 'flex';
     head.style.justifyContent = 'space-between';
     head.style.alignItems = 'center';
-    head.style.padding = '14px 20px';
-    head.style.borderBottom = '1px solid rgba(216,177,108,0.3)';
-    head.innerHTML = `<div style="font-size:20px;letter-spacing:0.12em;font-weight:700;">TIME TRIALS (${TIME_TRIALS.length})</div>`;
+    head.style.padding = '15px 22px';
+    head.style.borderBottom = '1px solid rgba(184,148,94,0.34)';
+    head.innerHTML = `<div style="font-size:20px;letter-spacing:0.14em;font-weight:700;">TIME TRIALS (${TIME_TRIALS.length})</div>`;
 
     const back = document.createElement('button');
     back.className = 'kd-btn kd-btn-sm';
+    back.dataset.focusId = 'trial_back';
     back.textContent = 'BACK';
     back.onclick = () => this.cb.onOpenScreen('TITLE');
     head.appendChild(back);
     panel.appendChild(head);
 
     const body = document.createElement('div');
+    body.dataset.navScroll = 'true';
     body.style.padding = '16px 20px';
     body.style.overflowY = 'auto';
+    body.style.flex = '1';
     body.style.display = 'flex';
     body.style.flexDirection = 'column';
     body.style.gap = '10px';
 
-    if (TIME_TRIALS.length === 0) {
-      const empty = document.createElement('div');
-      empty.style.color = '#bda98b';
-      empty.textContent = 'No time trials registered yet.';
-      body.appendChild(empty);
-    }
-
-    for (const trial of TIME_TRIALS) {
+    TIME_TRIALS.forEach((trial, i) => {
       const biome = getBiome(trial.biomeId);
       const row = document.createElement('div');
       row.style.display = 'flex';
       row.style.justifyContent = 'space-between';
       row.style.alignItems = 'center';
       row.style.padding = '12px 14px';
-      row.style.background = 'rgba(12, 10, 18, 0.72)';
-      row.style.border = '1px solid rgba(216,177,108,0.32)';
-      row.style.borderRadius = '5px';
+      row.style.background = 'rgba(12, 13, 20, 0.78)';
+      row.style.border = '1px solid rgba(184,148,94,0.32)';
 
       const best = state.progression.timeTrialBestMs[trial.id];
       const isGold = best !== undefined && best <= trial.goldSeconds * 1000;
@@ -896,37 +1149,51 @@ export class MenuViews {
         <div style="font-weight:700;color:#f8e6bf;">${trial.name} <span style="font-weight:400;font-size:11px;color:#a99982;">· ${biome?.name ?? trial.biomeId}</span></div>
         <div style="font-size:12px;color:#bda98b;">Par ${trial.parSeconds}s · Gold ${trial.goldSeconds}s · ${
           best !== undefined
-            ? `<b style="color:${isGold ? '#ffe06e' : '#a6e0b8'};">Best ${(best / 1000).toFixed(2)}s${isGold ? ' ★ GOLD' : ''}</b>`
+            ? `<b style="color:${isGold ? '#ffe06e' : '#a6e0b8'};">Best ${(best / 1000).toFixed(2)}s${isGold ? ' · GOLD' : ''}</b>`
             : 'No Record'
         }</div>
       `;
       const go = document.createElement('button');
       go.className = 'kd-btn kd-btn-sm kd-btn-primary';
+      go.dataset.focusId = `trial_go_${trial.id}`;
+      if (i === 0) go.dataset.focusDefault = 'true';
       go.textContent = 'RUN TRIAL';
       go.onclick = () => this.cb.onStartTimeTrial(trial.id);
       row.append(info, go);
       body.appendChild(row);
-    }
+    });
 
     panel.appendChild(body);
+    panel.appendChild(
+      renderPromptBar(
+        [
+          ['nav', 'Select Course'],
+          ['confirm', 'Start Trial'],
+          ['back', 'Title'],
+        ],
+        this.activeDevice,
+        this.gamepadStyle,
+      ),
+    );
     this.root.appendChild(panel);
   }
 
   private renderGameOver(state: SimState): void {
-    this.root.style.background = 'radial-gradient(circle, rgba(46, 12, 18, 0.72) 0%, rgba(8, 5, 10, 0.94) 80%)';
+    this.root.style.background = 'radial-gradient(circle, rgba(44, 12, 18, 0.72) 0%, rgba(6, 5, 10, 0.95) 80%)';
     this.root.innerHTML = '';
 
     const box = document.createElement('div');
     box.className = 'kd-panel';
-    box.style.padding = '32px 40px';
+    box.style.padding = '32px 42px 0';
     box.style.textAlign = 'center';
     box.style.display = 'flex';
     box.style.flexDirection = 'column';
     box.style.gap = '16px';
-    box.style.maxWidth = '440px';
+    box.style.maxWidth = '460px';
+    decorateGothicPanel(box, true);
 
-    box.innerHTML = `
-      <div style="font-size:30px;letter-spacing:0.14em;color:#f28876;font-weight:700;">THE FLAME EXTINGUISHED</div>
+    box.innerHTML += `
+      <div style="font-size:28px;letter-spacing:0.16em;color:#f28876;font-weight:700;">THE FLAME EXTINGUISHED</div>
       <div style="font-size:14px;font-style:italic;color:#cbb99b;">
         Yet embers linger at ${getRoom(state.progression.lastSaveTentRoomId)?.name ?? 'the Save Tent'}.
       </div>
@@ -934,15 +1201,28 @@ export class MenuViews {
 
     const retry = document.createElement('button');
     retry.className = 'kd-btn kd-btn-primary';
+    retry.dataset.focusId = 'go_retry';
+    retry.dataset.focusDefault = 'true';
     retry.textContent = 'RELIGHT AT SAVE TENT';
     retry.onclick = () => this.cb.onRetrySaveTent();
 
     const title = document.createElement('button');
     title.className = 'kd-btn';
+    title.dataset.focusId = 'go_title';
     title.textContent = 'RETURN TO TITLE';
     title.onclick = () => this.cb.onOpenScreen('TITLE');
 
-    box.append(retry, title);
+    const prompt = renderPromptBar(
+      [
+        ['nav', 'Select'],
+        ['confirm', 'Confirm'],
+      ],
+      this.activeDevice,
+      this.gamepadStyle,
+    );
+    prompt.style.margin = '8px -42px 0';
+
+    box.append(retry, title, prompt);
     this.root.appendChild(box);
   }
 
@@ -964,51 +1244,57 @@ export class MenuViews {
 
   private renderVictory(state: SimState): void {
     this.root.style.background =
-      'radial-gradient(ellipse at 50% 25%, rgba(92, 62, 24, 0.72) 0%, rgba(12, 9, 18, 0.96) 80%)';
+      'radial-gradient(ellipse at 50% 25%, rgba(86, 58, 22, 0.72) 0%, rgba(9, 8, 15, 0.96) 80%)';
     this.root.innerHTML = '';
 
     const { pct, ownedTrinkets, unlockedAbilities } = this.computeCompletionPercent(state);
 
     const box = document.createElement('div');
     box.className = 'kd-panel';
-    box.style.padding = '26px 34px';
-    box.style.textAlign = 'center';
+    box.style.width = 'min(660px, 92vw)';
+    box.style.maxHeight = '90vh';
     box.style.display = 'flex';
     box.style.flexDirection = 'column';
-    box.style.gap = '14px';
-    box.style.width = 'min(640px, 94vw)';
-    box.style.maxHeight = '90vh';
-    box.style.overflowY = 'auto';
+    decorateGothicPanel(box, true);
 
-    box.innerHTML = `
+    const inner = document.createElement('div');
+    inner.dataset.navScroll = 'true';
+    inner.style.padding = '24px 32px 18px';
+    inner.style.overflowY = 'auto';
+    inner.style.textAlign = 'center';
+    inner.style.display = 'flex';
+    inner.style.flexDirection = 'column';
+    inner.style.gap = '14px';
+
+    inner.innerHTML = `
       <div>
         <div style="font-size:11px;letter-spacing:0.28em;color:#f5c86b;text-transform:uppercase;">Dawn Breaks Over The Hollow Well</div>
-        <h2 style="margin:6px 0 4px;font-size:34px;letter-spacing:0.14em;color:#fff2cf;font-weight:700;text-shadow:0 3px 16px rgba(244,174,64,0.45);">
+        <h2 style="margin:6px 0 4px;font-size:34px;letter-spacing:0.16em;color:#fff2cf;font-weight:700;text-shadow:0 3px 16px rgba(244,174,64,0.45);">
           VICTORY
         </h2>
-        <div style="margin:6px auto 10px;width:220px;height:2px;background:linear-gradient(90deg,transparent,#f4c45c,transparent);"></div>
+        <div style="margin:2px auto 6px;">${buildBotanicalLaurelSvg(300, 34)}</div>
         <div style="font-size:14px;font-style:italic;color:#dfd0b4;line-height:1.55;">
           The Briar Empress falls silent beneath the morning spire. With matchstick high and kin gathered warm beneath the cloak, Cinder leads the songbirds home across the fifteen realms.
         </div>
       </div>
 
-      <div style="display:flex;justify-content:center;align-items:center;gap:14px;padding:10px 14px;background:rgba(56, 38, 16, 0.42);border:1px solid rgba(244,198,92,0.52);border-radius:6px;">
+      <div style="display:flex;justify-content:center;align-items:center;gap:14px;padding:10px 14px;background:rgba(56, 38, 16, 0.36);border:1px solid rgba(212,174,100,0.48);">
         <div style="font-size:11px;letter-spacing:0.2em;color:#e8c174;">KINGDOM COMPLETION</div>
         <div style="font-size:28px;font-weight:700;color:#fff2bc;letter-spacing:0.06em;">${pct}%</div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;padding:13px 16px;background:rgba(10,9,16,0.68);border:1px solid rgba(216,177,108,0.34);border-radius:5px;font-size:13px;text-align:left;line-height:1.55;">
-        <div>Golden Feathers: <b style="color:#ffe27a;">${state.progression.goldenFeathers} / 7</b></div>
-        <div>Lost Spirits: <b style="color:#9ee8ff;">${state.progression.spiritsCollected} / 20</b></div>
-        <div>Bosses Vanquished: <b style="color:#f5989c;">${state.progression.defeatedBosses.length} / 13</b></div>
-        <div>Rescued Kin: <b style="color:#a8f0bc;">${state.progression.rescuedFamily.length} / 4</b></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;padding:13px 16px;background:rgba(9,10,16,0.72);border:1px solid rgba(184,148,94,0.32);font-size:13px;text-align:left;line-height:1.55;">
+        <div>${iconSvg('feather', 14)} Golden Feathers: <b style="color:#ffe27a;">${state.progression.goldenFeathers} / 7</b></div>
+        <div>${iconSvg('spirit', 14)} Lost Spirits: <b style="color:#9ee8ff;">${state.progression.spiritsCollected} / 20</b></div>
+        <div>${iconSvg('skull', 14)} Bosses Vanquished: <b style="color:#f5989c;">${state.progression.defeatedBosses.length} / 13</b></div>
+        <div>${iconSvg('bird_pip', 14)} Rescued Kin: <b style="color:#a8f0bc;">${state.progression.rescuedFamily.length} / 4</b></div>
         <div>Difficulty: <b style="color:#f5d59c;">${state.difficulty}</b></div>
         <div>Speedrun IGT: <b style="color:#ffdf8c;">${formatClockTicks(state.modeState.speedrunTicks)}</b></div>
         <div>Rooms Explored: <b>${state.progression.visitedRooms.length} / ${ROOMS.length}</b></div>
         <div>Trinkets & Arts: <b>${ownedTrinkets}/${TRINKETS.length} · ${unlockedAbilities}/12</b></div>
       </div>
 
-      <div style="padding:12px 16px;background:rgba(22, 18, 30, 0.72);border:1px solid rgba(216,177,108,0.24);border-radius:5px;font-size:12px;color:#cbb99b;line-height:1.6;">
+      <div style="padding:12px 16px;background:rgba(16, 17, 26, 0.72);border:1px solid rgba(184,148,94,0.22);font-size:12px;color:#cbb99b;line-height:1.6;">
         <div style="font-size:11px;letter-spacing:0.22em;color:#e5b665;font-weight:700;margin-bottom:5px;">KRUNKED DWELLER — STORYBOOK CREDITS</div>
         <div><b>Featuring</b>: Cinder the Flamebearer · Mother Finch · Pip · Bramble &amp; Briar · Wren</div>
         <div><b>Allies of the Hearth</b>: Scrounge · Vesper · Captain Keel · Wriggle · The Whisperer</div>
@@ -1026,16 +1312,30 @@ export class MenuViews {
 
     const cont = document.createElement('button');
     cont.className = 'kd-btn kd-btn-primary';
+    cont.dataset.focusId = 'vic_continue';
+    cont.dataset.focusDefault = 'true';
     cont.textContent = 'CONTINUE EXPLORING';
     cont.onclick = () => this.cb.onResume();
 
     const title = document.createElement('button');
     title.className = 'kd-btn';
+    title.dataset.focusId = 'vic_title';
     title.textContent = 'RETURN TO TITLE';
     title.onclick = () => this.cb.onSaveAndQuit();
 
     row.append(cont, title);
-    box.appendChild(row);
+    inner.appendChild(row);
+    box.appendChild(inner);
+    box.appendChild(
+      renderPromptBar(
+        [
+          ['nav', 'Select'],
+          ['confirm', 'Confirm'],
+        ],
+        this.activeDevice,
+        this.gamepadStyle,
+      ),
+    );
     this.root.appendChild(box);
   }
 
@@ -1045,8 +1345,8 @@ export class MenuViews {
     row.style.justifyContent = 'space-between';
     row.style.alignItems = 'center';
     row.style.gap = '12px';
-    row.style.padding = '6px 0';
-    row.style.borderBottom = '1px solid rgba(216,177,108,0.14)';
+    row.style.padding = '7px 0';
+    row.style.borderBottom = '1px solid rgba(184,148,94,0.14)';
 
     const lbl = document.createElement('span');
     lbl.style.fontSize = '13px';
@@ -1057,6 +1357,7 @@ export class MenuViews {
   }
 
   private makeSliderRow(
+    focusId: string,
     label: string,
     value: number,
     min: number,
@@ -1067,18 +1368,16 @@ export class MenuViews {
   ): HTMLDivElement {
     return this.makeSettingRow(label, () => {
       const box = document.createElement('div');
-      box.style.display = 'flex';
-      box.style.alignItems = 'center';
-      box.style.gap = '10px';
+      box.className = 'kd-range-wrap';
 
       const input = document.createElement('input');
       input.type = 'range';
+      input.className = 'kd-range';
+      input.dataset.focusId = focusId;
       input.min = String(min);
       input.max = String(max);
       input.step = String(step);
       input.value = String(value);
-      input.style.accentColor = '#f2a442';
-      input.style.width = '140px';
       input.oninput = () => onChange(Number(input.value));
 
       const span = document.createElement('span');
@@ -1093,15 +1392,17 @@ export class MenuViews {
     });
   }
 
-  private makeToggleBtn(enabled: boolean, onClick: () => void): HTMLButtonElement {
+  private makeToggleBtn(focusId: string, enabled: boolean, onClick: () => void): HTMLButtonElement {
     const b = document.createElement('button');
     b.className = `kd-btn kd-btn-sm ${enabled ? 'kd-btn-active' : ''}`;
+    b.dataset.focusId = focusId;
     b.textContent = enabled ? 'ON' : 'OFF';
     b.onclick = onClick;
     return b;
   }
 
   public dispose(): void {
+    this.focus.clear();
     this.root.remove();
     this.folderInput.remove();
   }

@@ -221,13 +221,14 @@ export class AssetRegistry {
     return this.builtinTextures.get(key) ?? null;
   }
 
-  getSpriteForKey(key: string): ResolvedSpriteAsset | null {
+  getSpriteForKey(key: string, frameIndex = 0): ResolvedSpriteAsset | null {
     try {
       if (this.mode === 'CUSTOM_PACK' && this.customPack) {
         const customKey = this.spriteAliases.get(key) ?? key;
         const sprite = this.customPack.manifest.sprites[customKey];
         if (sprite && sprite.frames.length > 0) {
-          const frame = sprite.frames[0];
+          const idx = ((Math.floor(frameIndex) % sprite.frames.length) + sprite.frames.length) % sprite.frames.length;
+          const frame = sprite.frames[idx];
           const sheetKey = String(frame.sheetId);
           const tex = this.getOrTriggerCustomSheet(sheetKey);
           if (tex) {

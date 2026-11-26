@@ -256,11 +256,11 @@ export const OPENING_BIOME_ROOMS: readonly RoomDef[] = [
         id: 'prop_well01_mother_finch',
         kind: 'npc',
         npcId: 'mother_finch',
-        x: cx(2),
+        x: cx(2) + 28,
         y: fy(8),
         text: 'Mother Finch: "Take your Matchstick, little Cinder. Climb the well rim into Twilight Garden and bring your siblings home."',
       },
-      { id: 'prop_well01_lantern_1', kind: 'lantern', x: cx(2), y: fy(8) },
+      { id: 'prop_well01_lantern_1', kind: 'lantern', x: cx(1) + 74, y: fy(8) },
       { id: 'prop_well01_lantern_2', kind: 'lantern', x: cx(8), y: fy(8) },
       { id: 'prop_well01_lantern_3', kind: 'lantern', x: cx(16), y: fy(8) },
       {

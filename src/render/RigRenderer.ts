@@ -197,7 +197,7 @@ export class RigRenderer {
     const flame = computeFlameProfile(p, timeSec);
     const matchInHand = !state.matchstick.active && p.abilities.matchstick;
 
-    // Custom pack sprite mode (falls back cleanly to full articulated rig!)
+    // Custom pack player sprite fallback (s_player_spine is skeletal with 0 TPAG frames, so Built-In burlap rig renders smoothly!)
     const usedCustom = ctx.drawCustomSprite(
       'player',
       px,
@@ -213,43 +213,44 @@ export class RigRenderer {
       flash,
     );
 
-    // Pose kinematics
+    // Pose kinematics with organic breathing & sprint squash/stretch
     const isSliding = p.slideTicks > 0;
     const isClimbing = p.climbing;
     const isHovering = p.hovering;
     const isSlamming = p.slamming;
     const isSoaring = p.soaring;
 
-    let bodyLean = p.vx * 0.022;
-    let bodyY = py - 68;
-    let bodyH = 104;
-    let bodyW = 76;
+    const breathe = Math.sin(timeSec * 3.4);
+    let bodyLean = p.vx * 0.024;
+    let bodyY = py - 66 + breathe * 1.6;
+    let bodyH = 112;
+    let bodyW = 94;
 
     if (isSliding) {
-      bodyLean = facing * 0.78;
+      bodyLean = facing * 0.72;
       bodyY = py - 34;
-      bodyH = 82;
-      bodyW = 92;
+      bodyH = 84;
+      bodyW = 104;
     } else if (isSlamming) {
       bodyLean = 0;
       bodyY = py - 76;
-      bodyH = 118;
-      bodyW = 64;
+      bodyH = 122;
+      bodyW = 78;
     } else if (isSoaring) {
       bodyLean = p.vx * 0.015;
       bodyY = py - 74;
-      bodyH = 114;
-      bodyW = 68;
+      bodyH = 118;
+      bodyW = 82;
     } else if (p.grounded && speedRatio > 0.06) {
-      bodyY += Math.abs(Math.sin(timeSec * (11 + speedRatio * 7))) * -7;
+      bodyY += Math.abs(Math.sin(timeSec * (11 + speedRatio * 7))) * -8;
     } else if (!p.grounded) {
-      bodyY += Math.max(-8, Math.min(8, p.vy * 0.3));
+      bodyY += Math.max(-8, Math.min(8, p.vy * 0.28));
     }
 
     if (!usedCustom) {
-      // Articulated legs / grounded foot pivots
-      const stridePhase = timeSec * (10 + speedRatio * 8);
-      const strideAmp = p.grounded ? speedRatio * 0.65 : 0.25;
+      // Articulated little dark songbird feet
+      const stridePhase = timeSec * (10.5 + speedRatio * 8.5);
+      const strideAmp = p.grounded ? speedRatio * 0.72 : 0.28;
       const legLRot = isSliding
         ? -facing * 0.9
         : isClimbing
@@ -264,50 +265,66 @@ export class RigRenderer {
       // Back leg
       ctx.drawQuad(
         'limb_seg',
-        px - facing * 10 + Math.sin(legLRot) * 14,
-        py - 24,
-        18,
-        46,
+        px - facing * 11 + Math.sin(legLRot) * 14,
+        py - 20,
+        15,
+        40,
         legLRot,
-        0.24,
-        0.2,
-        0.28,
+        0.14,
+        0.12,
+        0.18,
         invulnBlink,
         flash,
       );
       // Front leg
       ctx.drawQuad(
         'limb_seg',
-        px + facing * 10 + Math.sin(legRRot) * 14,
-        py - 24,
-        18,
-        46,
+        px + facing * 11 + Math.sin(legRRot) * 14,
+        py - 20,
+        15,
+        40,
         legRRot,
-        0.34,
-        0.28,
-        0.38,
+        0.2,
+        0.18,
+        0.24,
         invulnBlink,
         flash,
       );
 
-      // Hover / Soar fluttering feathered wings behind cloak
+      // Fluttering frayed burlap scarf tail behind Cinder
+      const scarfFlutter = Math.sin(timeSec * (8 + speedRatio * 10)) * (0.14 + speedRatio * 0.16);
+      ctx.drawQuad(
+        'cinder_scarf_tail',
+        px - facing * 42,
+        bodyY - 14 + Math.sin(timeSec * 6) * 3,
+        66 * facing,
+        42,
+        (-0.18 + scarfFlutter - p.vx * 0.015) * facing,
+        1,
+        1,
+        1,
+        invulnBlink,
+        flash,
+      );
+
+      // Hover / Soar fluttering dark feathered wings behind poncho
       if (isHovering || isSoaring || !p.grounded) {
         const wingFlap = isHovering
           ? Math.sin(timeSec * 36) * 0.65
           : isSoaring
             ? -0.55 + Math.sin(timeSec * 24) * 0.25
             : Math.max(-0.4, Math.min(0.45, p.vy * 0.03));
-        const wingScale = isHovering || isSoaring ? 1.15 : 0.78;
+        const wingScale = isHovering || isSoaring ? 1.18 : 0.82;
         ctx.drawQuad(
           'wing_feather',
-          px - facing * 34,
+          px - facing * 36,
           bodyY - 10,
-          78 * wingScale * -facing,
+          82 * wingScale * -facing,
           56 * wingScale,
           wingFlap * facing,
-          0.92,
-          0.88,
-          0.98,
+          0.78,
+          0.76,
+          0.86,
           invulnBlink,
           flash,
         );
@@ -315,21 +332,21 @@ export class RigRenderer {
           'wing_feather',
           px + facing * 26,
           bodyY - 12,
-          72 * wingScale * facing,
+          74 * wingScale * facing,
           52 * wingScale,
           -wingFlap * facing,
-          0.84,
+          0.72,
+          0.7,
           0.8,
-          0.92,
           invulnBlink,
           flash,
         );
       }
 
-      // Billowing feathered gothic cloak torso
-      const cloakSway = bodyLean - p.vx * 0.012 + Math.sin(timeSec * 4.5) * 0.04;
+      // Iconic Stitched Patchwork Burlap Poncho Cloak!
+      const cloakSway = bodyLean - p.vx * 0.013 + Math.sin(timeSec * 4.2) * 0.035;
       ctx.drawQuad(
-        'cloak_body',
+        'cinder_poncho',
         px,
         bodyY,
         bodyW * facing,
@@ -340,45 +357,45 @@ export class RigRenderer {
         1,
         invulnBlink,
         flash,
-        relightGlow ? 0.85 : 0.45,
+        relightGlow ? 0.9 : 0.35,
         relightGlow ? 1 : 0,
       );
 
-      // Expressive bird head
-      const headX = px + facing * (isSliding ? 26 : 5) + Math.sin(bodyLean) * 18;
-      const headY = bodyY - (isSliding ? 22 : 52);
-      const headTilt = isSliding ? facing * 0.28 : p.vy * 0.008 * facing;
+      // Iconic Pointed Stitched Burlap Hood & Expressive Huge-Eyed Songbird Head!
+      const headX = px + facing * (isSliding ? 26 : 3) + Math.sin(bodyLean) * 16;
+      const headY = bodyY - (isSliding ? 24 : 52);
+      const headTilt = isSliding ? facing * 0.26 : p.vy * 0.008 * facing + breathe * 0.025;
       ctx.drawQuad(
-        'bird_head',
+        'cinder_hood',
         headX,
         headY,
-        70 * facing,
-        70,
+        106 * facing,
+        106,
         headTilt,
         1,
         1,
         1,
         invulnBlink,
         flash,
-        relightGlow ? 0.9 : 0.35,
+        relightGlow ? 0.92 : 0.3,
         relightGlow ? 1 : 0,
       );
 
-      // Optional Crown Hat collectible cosmetic
+      // Optional Crown Hat collectible cosmetic perched on hood
       if (p.wearingCrownHat) {
-        ctx.drawQuad('crown_hat', headX - facing * 4, headY - 38, 42 * facing, 28, headTilt - facing * 0.08, 1, 1, 1, invulnBlink, flash);
+        ctx.drawQuad('crown_hat', headX + facing * 2, headY - 46, 44 * facing, 30, headTilt - facing * 0.08, 1, 1, 1, invulnBlink, flash);
       }
     }
 
-    // Held Matchstick Staff & Living Flame Plume
-    const handX = px + facing * (isSliding ? 36 : 28);
-    const handY = bodyY - (isSliding ? 6 : 12);
-    let staffAngle = facing > 0 ? -0.45 : Math.PI + 0.45;
+    // Held Charred Matchstick Staff & Multi-Layered Living Flame + Rising Smoke
+    const handX = px + facing * (isSliding ? 36 : 26);
+    const handY = bodyY - (isSliding ? 6 : 8);
+    let staffAngle = facing > 0 ? -0.48 : Math.PI + 0.48;
     if (p.attackTicks > 0) {
       const swingT = 1 - p.attackTicks / PHYSICS.ATTACK_DURATION_TICKS;
       const baseDir = Math.atan2(p.attackDirY, p.attackDirX || facing);
       const comboSign = p.attackCombo === 0 ? 1 : -1;
-      staffAngle = baseDir + (swingT - 0.5) * 2.1 * comboSign;
+      staffAngle = baseDir + (swingT - 0.5) * 2.15 * comboSign;
     } else if (p.slingshotAiming) {
       staffAngle = p.slingshotAimAngle;
     } else if (isSlamming) {
@@ -386,59 +403,101 @@ export class RigRenderer {
     } else if (isSoaring) {
       staffAngle = -Math.PI * 0.5;
     } else {
-      staffAngle += Math.sin(timeSec * 5) * 0.06;
+      staffAngle += Math.sin(timeSec * 4.2) * 0.05;
     }
 
-    const tipX = handX + Math.cos(staffAngle) * 58;
-    const tipY = handY + Math.sin(staffAngle) * 58;
+    const tipX = handX + Math.cos(staffAngle) * 62;
+    const tipY = handY + Math.sin(staffAngle) * 62;
 
     if (matchInHand) {
-      ctx.drawQuad(
-        'matchstick_shaft',
-        handX + Math.cos(staffAngle) * 22,
-        handY + Math.sin(staffAngle) * 22,
-        118,
-        28,
-        staffAngle,
+      const usedCustomMatch = ctx.drawCustomSprite(
+        'matchstick',
+        handX + Math.cos(staffAngle) * 24,
+        handY + Math.sin(staffAngle) * 24,
+        24,
+        124,
+        staffAngle + Math.PI * 0.5,
+        false,
         1,
         1,
         1,
         invulnBlink,
         flash,
       );
+      if (!usedCustomMatch) {
+        ctx.drawQuad(
+          'matchstick_shaft',
+          handX + Math.cos(staffAngle) * 24,
+          handY + Math.sin(staffAngle) * 24,
+          124,
+          26,
+          staffAngle,
+          1,
+          1,
+          1,
+          invulnBlink,
+          flash,
+        );
+      }
 
-      // Living flame plume anchored to tip
-      const fW = 54 * flame.scale;
-      const fH = 74 * flame.scale;
+      // Subtle curling gray smoke wisp rising above flame tip
+      const smokePhase = (timeSec * 0.85) % 1;
       ctx.drawQuad(
-        'flame_plume',
-        tipX,
-        tipY - fH * 0.32,
-        fW,
-        fH,
-        Math.sin(timeSec * 18) * 0.12 - p.vx * 0.025,
-        flame.r,
-        flame.g,
-        flame.b,
-        0.96,
+        'smoke_wisp',
+        tipX - p.vx * 1.4 + Math.sin(timeSec * 3.6) * 8,
+        tipY - 38 - smokePhase * 42,
+        28 + smokePhase * 22,
+        28 + smokePhase * 22,
+        timeSec * 0.6,
+        0.72,
+        0.78,
+        0.86,
+        (1 - smokePhase) * 0.24,
       );
-      // Warm inner white-gold flame core
+
+      // Multi-layered organic living flame (outer ember aura + mid tongue + white-hot core)
+      const fW = 46 * flame.scale;
+      const fH = 74 * flame.scale;
+      const fSway = Math.sin(timeSec * 16) * 0.14 - p.vx * 0.022;
       ctx.drawQuad(
         'soft_circle',
         tipX,
-        tipY - fH * 0.14,
-        fW * 0.65,
-        fW * 0.65,
+        tipY - fH * 0.24,
+        fW * 2.1,
+        fH * 1.65,
         0,
-        1.0,
-        0.96,
-        0.76,
-        0.85,
+        flame.r,
+        flame.g * 0.72,
+        flame.b * 0.45,
+        0.34,
       );
-      // Primary matchstick dynamic lightmap punch-out!
+      ctx.drawQuad(
+        'flame_plume',
+        tipX,
+        tipY - fH * 0.34,
+        fW,
+        fH,
+        fSway,
+        flame.r,
+        flame.g,
+        flame.b,
+        0.95,
+      );
+      ctx.drawQuad(
+        'flame_plume',
+        tipX + Math.sin(timeSec * 22) * 2,
+        tipY - fH * 0.22,
+        fW * 0.56,
+        fH * 0.58,
+        -fSway * 0.6,
+        1.0,
+        0.97,
+        0.82,
+        0.92,
+      );
+      // Smooth dynamic matchstick lightmap punch-out!
       ctx.drawLight(tipX, tipY - 12, flame.lightRadius, flame.r, flame.g, flame.b, flame.lightIntensity);
     } else {
-      // Soft ambient ember aura around Cinder even when matchstick is planted elsewhere
       ctx.drawLight(px, py - 74, 210, 0.9, 0.68, 0.42, 0.45);
     }
 
@@ -644,11 +703,9 @@ export class RigRenderer {
       const cy = ey - e.h * 0.5;
       if (def?.flying || e.archetype === 'lantern_moth' || e.archetype === 'spire_owl' || e.archetype === 'ash_wisp' || e.archetype === 'mire_jelly') {
         const wingAng = Math.sin(timeSec * 14 + e.id) * 0.65;
-        ctx.drawQuad('wing_feather', ex - e.w * 0.42, cy + bob * 8, e.w * 0.72, e.h * 0.55, wingAng, r, g, b, 0.94, flash);
-        ctx.drawQuad('wing_feather', ex + e.w * 0.42, cy + bob * 8, -e.w * 0.72, e.h * 0.55, -wingAng, r, g, b, 0.94, flash);
-        ctx.drawQuad('ink_circle', ex, cy + bob * 8, e.w * 0.68, e.h * 0.68, 0, r, g, b, 0.98, flash, outline, outlineStyle);
-        // Glowing insect/owl eyes
-        ctx.drawQuad('soft_circle', ex + e.facing * 12, cy + bob * 8 - 4, 18, 18, 0, 1.0, 0.86, 0.45, 0.95);
+        ctx.drawQuad('wing_feather', ex - e.w * 0.46, cy + bob * 8, e.w * 0.82, e.h * 0.6, wingAng, r, g, b, 0.94, flash);
+        ctx.drawQuad('wing_feather', ex + e.w * 0.46, cy + bob * 8, -e.w * 0.82, e.h * 0.6, -wingAng, r, g, b, 0.94, flash);
+        ctx.drawQuad('enemy_flier', ex, cy + bob * 8, e.w * 0.92 * e.facing, e.h * 0.88, bob * 0.05, r * 1.15, g * 1.15, b * 1.15, 0.98, flash, outline, outlineStyle);
         if (e.archetype === 'lantern_moth' || e.archetype === 'ash_wisp') {
           ctx.drawLight(ex, cy + bob * 8, 220, 1.0, 0.72, 0.38, 0.65);
         }
@@ -658,36 +715,32 @@ export class RigRenderer {
         e.archetype === 'crypt_ghoul' ||
         e.archetype === 'abyss_stalker'
       ) {
-        // Tall cloaked gothic humanoid foes
+        // Tall shrouded gothic sentinel foes with pale masks
         const legSwing = Math.sin(timeSec * 9 + e.id) * (Math.abs(e.vx) > 0.5 ? 0.5 : 0.08);
-        ctx.drawQuad('limb_seg', ex - 12, ey - 26, 18, 52, legSwing, r * 0.5, g * 0.5, b * 0.5, 1, flash);
-        ctx.drawQuad('limb_seg', ex + 12, ey - 26, 18, 52, -legSwing, r * 0.6, g * 0.6, b * 0.6, 1, flash);
-        ctx.drawQuad('cloak_body', ex, cy, e.w * 0.96 * e.facing, e.h * 0.85, e.vx * 0.02, r, g, b, 1, flash, outline, outlineStyle);
-        ctx.drawQuad('ink_circle', ex + e.facing * 6, ey - e.h * 0.86, e.w * 0.52, e.w * 0.52, 0, 0.92, 0.88, 0.84, 1, flash);
-        ctx.drawQuad('soft_circle', ex + e.facing * 14, ey - e.h * 0.88, 14, 14, 0, 1.0, 0.32, 0.34, 0.95);
-        ctx.drawQuad('thorn_blade', ex + e.facing * (e.w * 0.48), cy + 4, 64, 22, isWindup ? -0.6 * e.facing : 0.2 * e.facing, 0.88, 0.85, 0.92, 1, flash);
+        ctx.drawQuad('limb_seg', ex - 12, ey - 26, 16, 48, legSwing, r * 0.45, g * 0.45, b * 0.45, 1, flash);
+        ctx.drawQuad('limb_seg', ex + 12, ey - 26, 16, 48, -legSwing, r * 0.55, g * 0.55, b * 0.55, 1, flash);
+        ctx.drawQuad('enemy_sentinel', ex, cy, e.w * 1.12 * e.facing, e.h * 1.06, e.vx * 0.02, r * 1.18, g * 1.18, b * 1.18, 1, flash, outline, outlineStyle);
+        ctx.drawQuad('thorn_blade', ex + e.facing * (e.w * 0.5), cy + 6, 66 * e.facing, 22, isWindup ? -0.65 * e.facing : 0.2 * e.facing, 0.88, 0.85, 0.92, 1, flash);
       } else {
-        // Scuttling crawlers, hoppers, spitters, leeches, beetles, spinners
+        // Scuttling armored thorny crawlers, hoppers, spitters, leeches, beetles
         const legCycle = Math.sin(timeSec * 14 + e.id);
         for (let leg = -1; leg <= 1; leg++) {
           ctx.drawQuad(
             'limb_seg',
             ex + leg * (e.w * 0.28),
             ey - 16,
-            12,
+            11,
             34,
             leg * 0.3 + legCycle * 0.35 * (leg === 0 ? -1 : 1),
-            r * 0.5,
-            g * 0.5,
-            b * 0.5,
+            r * 0.45,
+            g * 0.45,
+            b * 0.45,
             1,
             flash,
           );
         }
-        ctx.drawQuad('ink_circle', ex, cy + 4, e.w * 0.95, e.h * 0.78, bob * 0.06, r, g, b, 1, flash, outline, outlineStyle);
-        // Spiny dorsal crest / eyes
-        ctx.drawQuad('thorn_blade', ex - e.facing * 12, cy - e.h * 0.34, e.w * 0.55, 22, -0.4 * e.facing, r * 1.15, g * 1.15, b * 1.15, 1, flash);
-        ctx.drawQuad('soft_circle', ex + e.facing * (e.w * 0.24), cy - 4, 16, 16, 0, 1.0, 0.82, 0.35, 0.95);
+        ctx.drawQuad('enemy_crawler', ex, cy + 4, e.w * 1.12 * e.facing, e.h * 0.92, bob * 0.05, r * 1.18, g * 1.18, b * 1.18, 1, flash, outline, outlineStyle);
+        ctx.drawQuad('thorn_blade', ex - e.facing * 12, cy - e.h * 0.36, e.w * 0.52, 20, -0.4 * e.facing, r * 1.2, g * 1.2, b * 1.2, 1, flash);
       }
 
       // Active burn flame overlay
@@ -1802,23 +1855,30 @@ export class RigRenderer {
       const prop = props[i];
       switch (prop.kind) {
         case 'save_tent': {
-          const usedCustom = ctx.drawCustomSprite('save_tent', prop.x, prop.y - 102, 310, 224, 0, false, 1, 1, 1, 1);
+          const usedCustom = ctx.drawCustomSprite('save_tent', prop.x, prop.y - 132, 344, 264, 0, false, 1, 1, 1, 1);
           if (!usedCustom) {
-            ctx.drawQuad('prop_save_tent', prop.x, prop.y - 102, 316, 220, 0, 1, 1, 1, 1);
+            ctx.drawQuad('prop_save_tent', prop.x, prop.y - 110, 356, 244, 0, 1, 1, 1, 1);
           }
-          // Crackling campfire beside tent
-          const fireX = prop.x + 148;
+          // Crooked gothic postbox on the left edge of camp
+          const usedBox = ctx.drawCustomSprite('prop_postbox', prop.x - 196, prop.y - 54, 72, 108, 0, false, 1, 1, 1, 1);
+          if (!usedBox) {
+            ctx.drawQuad('prop_postbox', prop.x - 196, prop.y - 54, 72, 108, 0, 1, 1, 1, 1);
+          }
+          // Crackling campfire beside tent + curling smoke wisp
+          const fireX = prop.x + 158;
           const fireY = prop.y - 26;
-          ctx.drawQuad('prop_campfire', fireX, fireY, 108, 108, 0, 1, 1, 1, 1);
+          ctx.drawQuad('prop_campfire', fireX, fireY, 106, 106, 0, 1, 1, 1, 1);
+          const smP = (timeSec * 0.65) % 1;
+          ctx.drawQuad('smoke_wisp', fireX + Math.sin(timeSec * 2.4) * 10, fireY - 58 - smP * 68, 46 + smP * 32, 46 + smP * 32, timeSec * 0.4, 0.72, 0.76, 0.84, (1 - smP) * 0.28);
           const fScale = 0.88 + Math.sin(timeSec * 14) * 0.14;
-          ctx.drawQuad('flame_plume', fireX, fireY - 26, 56 * fScale, 76 * fScale, Math.sin(timeSec * 11) * 0.12, 1.0, 0.74, 0.28, 0.96);
-          ctx.drawLight(fireX, fireY - 24, 540, 1.0, 0.72, 0.32, 1.15);
-          ctx.drawLight(prop.x, prop.y - 70, 380, 1.0, 0.78, 0.4, 0.7);
+          ctx.drawQuad('flame_plume', fireX, fireY - 26, 54 * fScale, 76 * fScale, Math.sin(timeSec * 11) * 0.12, 1.0, 0.72, 0.26, 0.96);
+          ctx.drawLight(fireX, fireY - 24, 540, 1.0, 0.72, 0.32, 1.12);
+          ctx.drawLight(prop.x, prop.y - 70, 380, 0.96, 0.78, 0.48, 0.66);
 
           // Render Rescued Family members relaxing around the Save Tent!
           const fam = state.progression.rescuedFamily;
           for (let f = 0; f < fam.length; f++) {
-            const fx = prop.x - 160 - f * 52;
+            const fx = prop.x - 144 - f * 52;
             const fy = prop.y - 34 + Math.abs(Math.sin(timeSec * 3.5 + f)) * -6;
             ctx.drawQuad('family_chick', fx, fy, 64, 64, 0, 1, 0.95, 0.88, 1);
           }

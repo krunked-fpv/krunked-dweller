@@ -20,6 +20,7 @@ export class DebugDrawer {
   private readonly assetBtn: HTMLButtonElement;
   private visible = false;
   private populated = false;
+  private lastRoomCount = -1;
   private bridge: DebugBridge | null = null;
 
   constructor(parent: HTMLElement) {
@@ -133,6 +134,8 @@ export class DebugDrawer {
       makeBtn('ALL TRINKETS', () => this.bridge?.grantAllTrinkets()),
       makeBtn('+500 SPARKS', () => this.bridge?.grantSparks(500)),
       makeBtn('+7 FEATHERS', () => this.bridge?.grantFeathers(7)),
+      makeBtn('UNLOCK ALL MAP', () => this.unlockAllMap()),
+      makeBtn('FULL KIT', () => this.grantFullKit()),
       makeBtn('STEP +60 TICKS', () => {
         this.bridge?.stepTicks(60);
       }),
@@ -173,32 +176,75 @@ export class DebugDrawer {
   public setVisible(show: boolean): void {
     this.visible = show;
     this.root.style.display = show ? 'flex' : 'none';
-    if (show && !this.populated) {
-      this.populateDropdowns();
+    if (show) {
+      this.refreshRoomDropdownIfNeeded(true);
     }
   }
 
-  private populateDropdowns(): void {
-    this.populated = true;
-    this.roomSelect.innerHTML = '';
+  private unlockAllMap(): void {
+    const st = this.bridge?.getState();
+    if (!st) return;
+    st.progression.mapMarkersOwned = true;
     for (const r of ROOMS) {
-      const opt = document.createElement('option');
-      opt.value = r.id;
-      opt.textContent = `[${r.biomeId}] ${r.id} — ${r.name}`;
-      this.roomSelect.appendChild(opt);
+      if (!st.progression.visitedRooms.includes(r.id)) {
+        st.progression.visitedRooms.push(r.id);
+      }
+      if (r.isSaveTentRoom && !st.progression.activatedSaveTents.includes(r.id)) {
+        st.progression.activatedSaveTents.push(r.id);
+      }
     }
-    this.bossSelect.innerHTML = '';
-    for (const b of BOSSES) {
-      const opt = document.createElement('option');
-      opt.value = b.id;
-      opt.textContent = `${b.name} (${b.baseHp} HP)`;
-      this.bossSelect.appendChild(opt);
+  }
+
+  private grantFullKit(): void {
+    if (!this.bridge) return;
+    this.bridge.grantAllAbilities();
+    this.bridge.grantAllTrinkets();
+    this.bridge.grantSparks(500);
+    this.bridge.grantFeathers(7);
+    const st = this.bridge.getState();
+    st.player.workshopTokens += 10;
+    st.player.trinketSlotCapacity = Math.max(st.player.trinketSlotCapacity, 12);
+    st.progression.scroungeRescued = true;
+    st.progression.goldenKeyOwned = true;
+    this.unlockAllMap();
+  }
+
+  private refreshRoomDropdownIfNeeded(forceSyncCurrent: boolean): void {
+    const prevValue = this.roomSelect.value;
+    if (!this.populated || this.lastRoomCount !== ROOMS.length) {
+      this.lastRoomCount = ROOMS.length;
+      this.roomSelect.innerHTML = '';
+      for (const r of ROOMS) {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = `[${r.biomeId}] ${r.id} — ${r.name}`;
+        this.roomSelect.appendChild(opt);
+      }
+      if (!this.populated) {
+        this.bossSelect.innerHTML = '';
+        for (const b of BOSSES) {
+          const opt = document.createElement('option');
+          opt.value = b.id;
+          opt.textContent = `${b.name} (${b.baseHp} HP)`;
+          this.bossSelect.appendChild(opt);
+        }
+      }
+      this.populated = true;
+      if (prevValue && ROOMS.some((r) => r.id === prevValue)) {
+        this.roomSelect.value = prevValue;
+      }
+    }
+    if (forceSyncCurrent && this.bridge) {
+      const curRoomId = this.bridge.getState().roomId;
+      if (ROOMS.some((r) => r.id === curRoomId)) {
+        this.roomSelect.value = curRoomId;
+      }
     }
   }
 
   public update(state: SimState): void {
     if (!this.visible || !this.bridge) return;
-    if (!this.populated) this.populateDropdowns();
+    this.refreshRoomDropdownIfNeeded(false);
 
     const m = this.bridge.getMetrics();
     const p = state.player;

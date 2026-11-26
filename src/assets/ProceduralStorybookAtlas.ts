@@ -72,7 +72,21 @@ export type AtlasRegionKey =
   | 'family_chick'
   | 'par_spire'
   | 'par_hill'
-  | 'par_mist';
+  | 'par_mist'
+  | 'boss_crown'
+  | 'clockwork_gear'
+  | 'mirror_frame'
+  | 'empress_hand'
+  | 'boss_mask'
+  | 'spirit_bell'
+  | 'boss_antler'
+  | 'witch_hat'
+  | 'grave_spade'
+  | 'boss_jaw'
+  | 'autumn_leaf'
+  | 'cathedral_arch'
+  | 'hive_cocoon'
+  | 'lightbeam_ribbon';
 
 export const ATLAS_SIZE = 2048;
 export const LIGHTMAP_STAMP_SIZE = 256;
@@ -292,6 +306,23 @@ export class StorybookAtlas {
     this.paintSlot(ctx, 'par_spire', 8, 1056, 384, 512, (c) => this.paintParallaxSpire(c));
     this.paintSlot(ctx, 'par_hill', 408, 1056, 512, 320, (c) => this.paintParallaxHill(c));
     this.paintSlot(ctx, 'par_mist', 936, 1056, 512, 192, (c) => this.paintParallaxMist(c));
+
+    // ---- Row 6 & 7 (y: 1584..2024): Wave 2 Bespoke 13-Boss & Biome Weather Primitives ----
+    this.paintSlot(ctx, 'boss_crown', 8, 1584, 192, 128, (c) => this.paintBossCrown(c));
+    this.paintSlot(ctx, 'clockwork_gear', 216, 1584, 160, 160, (c) => this.paintClockworkGear(c));
+    this.paintSlot(ctx, 'mirror_frame', 392, 1584, 224, 288, (c) => this.paintMirrorFrame(c));
+    this.paintSlot(ctx, 'empress_hand', 632, 1584, 192, 224, (c) => this.paintEmpressHand(c));
+    this.paintSlot(ctx, 'boss_mask', 840, 1584, 144, 176, (c) => this.paintBossMask(c));
+    this.paintSlot(ctx, 'spirit_bell', 1000, 1584, 128, 144, (c) => this.paintSpiritBell(c));
+    this.paintSlot(ctx, 'boss_antler', 1144, 1584, 192, 160, (c) => this.paintBossAntler(c));
+    this.paintSlot(ctx, 'witch_hat', 1352, 1584, 192, 176, (c) => this.paintWitchHat(c));
+    this.paintSlot(ctx, 'grave_spade', 1560, 1584, 256, 112, (c) => this.paintGraveSpade(c));
+    this.paintSlot(ctx, 'boss_jaw', 1832, 1584, 200, 160, (c) => this.paintBossJaw(c));
+
+    this.paintSlot(ctx, 'autumn_leaf', 8, 1768, 64, 64, (c) => this.paintAutumnLeaf(c));
+    this.paintSlot(ctx, 'cathedral_arch', 96, 1768, 240, 256, (c) => this.paintCathedralArch(c));
+    this.paintSlot(ctx, 'hive_cocoon', 840, 1776, 176, 208, (c) => this.paintHiveCocoon(c));
+    this.paintSlot(ctx, 'lightbeam_ribbon', 1032, 1776, 256, 96, (c) => this.paintLightbeamRibbon(c));
   }
 
   private paintSlot(
@@ -1558,6 +1589,625 @@ export class StorybookAtlas {
     g.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = g;
     c.fillRect(0, 0, 512, 192);
+  }
+
+  // ==========================================================================
+  // WAVE 2 BESPOKE 13-BOSS & BIOME WEATHER STORYBOOK PRIMITIVES (y: 1584..2024)
+  // ==========================================================================
+
+  private paintBossCrown(c: CanvasRenderingContext2D): void {
+    // Jagged golden-and-briar sovereign crown (192x128)
+    const g = c.createLinearGradient(20, 12, 172, 118);
+    g.addColorStop(0, '#fff2b0');
+    g.addColorStop(0.5, '#eab342');
+    g.addColorStop(1, '#8c5318');
+    c.fillStyle = g;
+    c.strokeStyle = '#140c10';
+    c.lineWidth = 5;
+    c.beginPath();
+    c.moveTo(22, 108);
+    c.lineTo(14, 34);
+    c.lineTo(48, 66);
+    c.lineTo(68, 18);
+    c.lineTo(96, 56);
+    c.lineTo(124, 18);
+    c.lineTo(144, 66);
+    c.lineTo(178, 34);
+    c.lineTo(170, 108);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Central high briar spire
+    c.beginPath();
+    c.moveTo(80, 62);
+    c.lineTo(96, 6);
+    c.lineTo(112, 62);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Entwined dark crimson thorny vine band
+    c.strokeStyle = '#5c1428';
+    c.lineWidth = 6;
+    c.beginPath();
+    c.moveTo(22, 92);
+    c.bezierCurveTo(64, 72, 128, 112, 170, 90);
+    c.stroke();
+
+    // Glowing crimson sovereign jewels
+    c.fillStyle = '#ff4b66';
+    c.strokeStyle = '#18090e';
+    c.lineWidth = 3;
+    for (const [jx, jy, r] of [
+      [96, 86, 10],
+      [54, 92, 7],
+      [138, 92, 7],
+    ]) {
+      c.beginPath();
+      c.arc(jx, jy, r, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+    }
+  }
+
+  private paintClockworkGear(c: CanvasRenderingContext2D): void {
+    // Riveted brass-and-iron cogwheel / saw blade (160x160)
+    const cx = 80;
+    const cy = 80;
+    const teeth = 12;
+    const g = c.createRadialGradient(cx - 14, cy - 14, 8, cx, cy, 74);
+    g.addColorStop(0, '#f3dba0');
+    g.addColorStop(0.55, '#b6894a');
+    g.addColorStop(1, '#584231');
+    c.fillStyle = g;
+    c.strokeStyle = '#140f16';
+    c.lineWidth = 4.5;
+
+    c.beginPath();
+    for (let i = 0; i < teeth; i++) {
+      const a0 = (i / teeth) * Math.PI * 2;
+      const a1 = ((i + 0.35) / teeth) * Math.PI * 2;
+      const a2 = ((i + 0.52) / teeth) * Math.PI * 2;
+      const a3 = ((i + 0.85) / teeth) * Math.PI * 2;
+      const rOut = 74;
+      const rIn = 56;
+      if (i === 0) c.moveTo(cx + Math.cos(a0) * rIn, cy + Math.sin(a0) * rIn);
+      else c.lineTo(cx + Math.cos(a0) * rIn, cy + Math.sin(a0) * rIn);
+      c.lineTo(cx + Math.cos(a1) * rOut, cy + Math.sin(a1) * rOut);
+      c.lineTo(cx + Math.cos(a2) * rOut, cy + Math.sin(a2) * rOut);
+      c.lineTo(cx + Math.cos(a3) * rIn, cy + Math.sin(a3) * rIn);
+    }
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Inner hub cutout effect (4 dark iron spokes)
+    c.fillStyle = '#25202b';
+    c.beginPath();
+    c.arc(cx, cy, 42, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    c.strokeStyle = '#d8b068';
+    c.lineWidth = 9;
+    for (let s = 0; s < 4; s++) {
+      const a = (s * Math.PI) / 2;
+      c.beginPath();
+      c.moveTo(cx - Math.cos(a) * 40, cy - Math.sin(a) * 40);
+      c.lineTo(cx + Math.cos(a) * 40, cy + Math.sin(a) * 40);
+      c.stroke();
+    }
+
+    // Center brass rivet
+    c.fillStyle = '#f6dfa4';
+    c.strokeStyle = '#140f16';
+    c.lineWidth = 4;
+    c.beginPath();
+    c.arc(cx, cy, 16, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+  }
+
+  private paintMirrorFrame(c: CanvasRenderingContext2D): void {
+    // Ornate cracked gilt oval looking-glass frame (224x288)
+    const cx = 112;
+    const cy = 148;
+
+    // Ornate outer gilded filigree crest
+    const gold = c.createLinearGradient(20, 14, 204, 276);
+    gold.addColorStop(0, '#fff0ba');
+    gold.addColorStop(0.5, '#d2a24c');
+    gold.addColorStop(1, '#725124');
+    c.fillStyle = gold;
+    c.strokeStyle = '#150f18';
+    c.lineWidth = 5.5;
+
+    // Top baroque crown finial
+    c.beginPath();
+    c.moveTo(cx, 6);
+    c.quadraticCurveTo(cx + 36, 18, cx + 44, 42);
+    c.lineTo(cx - 44, 42);
+    c.quadraticCurveTo(cx - 36, 18, cx, 6);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Outer gilt oval rim
+    c.beginPath();
+    c.ellipse(cx, cy, 98, 126, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    // Silvery-cyan reflective looking-glass interior
+    const glass = c.createLinearGradient(34, 34, 190, 260);
+    glass.addColorStop(0, 'rgba(218, 240, 255, 0.72)');
+    glass.addColorStop(0.45, 'rgba(132, 162, 196, 0.56)');
+    glass.addColorStop(1, 'rgba(54, 62, 92, 0.72)');
+    c.fillStyle = glass;
+    c.beginPath();
+    c.ellipse(cx, cy, 78, 106, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    // Diagonal silvery sheen streaks
+    c.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    c.lineWidth = 10;
+    c.beginPath();
+    c.moveTo(58, 92);
+    c.lineTo(132, 56);
+    c.moveTo(68, 224);
+    c.lineTo(168, 162);
+    c.stroke();
+
+    // Sharp spiderweb looking-glass crack lines
+    c.strokeStyle = '#191426';
+    c.lineWidth = 3.5;
+    c.beginPath();
+    c.moveTo(156, 86);
+    c.lineTo(118, 128);
+    c.lineTo(148, 178);
+    c.moveTo(118, 128);
+    c.lineTo(66, 146);
+    c.lineTo(44, 182);
+    c.moveTo(118, 128);
+    c.lineTo(94, 72);
+    c.stroke();
+  }
+
+  private paintEmpressHand(c: CanvasRenderingContext2D): void {
+    // Articulated giant clawed spectral Briar Hand (192x224)
+    const palm = c.createRadialGradient(96, 134, 10, 96, 126, 88);
+    palm.addColorStop(0, '#f2dfe6');
+    palm.addColorStop(0.55, '#8c5674');
+    palm.addColorStop(1, '#2a1324');
+    c.fillStyle = palm;
+    c.strokeStyle = '#120810';
+    c.lineWidth = 5;
+
+    // 5 long tapered gothic clawed fingers
+    const fingers: ReadonlyArray<readonly [number, number, number, number, number]> = [
+      [34, 136, 10, 88, 16], // thumb
+      [56, 104, 34, 24, 15],
+      [88, 96, 86, 10, 16],
+      [120, 100, 138, 18, 15],
+      [148, 114, 176, 48, 13],
+    ];
+    for (const [bx, by, tx, ty, w] of fingers) {
+      c.beginPath();
+      c.moveTo(bx - w * 0.5, by);
+      c.quadraticCurveTo((bx + tx) * 0.5 - 6, (by + ty) * 0.5, tx, ty);
+      c.quadraticCurveTo((bx + tx) * 0.5 + 8, (by + ty) * 0.5, bx + w * 0.5, by);
+      c.closePath();
+      c.fill();
+      c.stroke();
+    }
+
+    // Palm + briar wrist cuff
+    c.beginPath();
+    c.moveTo(46, 108);
+    c.quadraticCurveTo(96, 88, 148, 112);
+    c.lineTo(140, 182);
+    c.quadraticCurveTo(96, 206, 52, 182);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Glowing crimson-gold sovereign eye sigil in center of palm
+    c.fillStyle = '#ffdc7c';
+    c.beginPath();
+    c.ellipse(96, 142, 22, 13, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#9c1632';
+    c.beginPath();
+    c.arc(96, 142, 7, 0, Math.PI * 2);
+    c.fill();
+
+    // Thorny wrist cuff band
+    c.fillStyle = '#3d1526';
+    c.beginPath();
+    c.roundRect(48, 178, 96, 32, 8);
+    c.fill();
+    c.stroke();
+  }
+
+  private paintBossMask(c: CanvasRenderingContext2D): void {
+    // Gilded celestial lunar choir mask (144x176)
+    const g = c.createLinearGradient(24, 16, 120, 160);
+    g.addColorStop(0, '#fff9e6');
+    g.addColorStop(0.5, '#e8d39a');
+    g.addColorStop(1, '#9b7e48');
+    c.fillStyle = g;
+    c.strokeStyle = '#140f1c';
+    c.lineWidth = 5;
+
+    c.beginPath();
+    c.moveTo(72, 12);
+    c.bezierCurveTo(126, 22, 132, 102, 72, 164);
+    c.bezierCurveTo(12, 102, 18, 22, 72, 12);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Silver-blue crescent brow sigil
+    c.fillStyle = '#9ae6ff';
+    c.beginPath();
+    c.arc(72, 42, 15, 0.2, Math.PI - 0.2);
+    c.quadraticCurveTo(72, 48, 57, 45);
+    c.fill();
+
+    // Serene arched hollow eyes
+    c.fillStyle = '#110d1b';
+    c.beginPath();
+    c.ellipse(49, 82, 14, 9, -0.15, 0, Math.PI * 2);
+    c.ellipse(95, 82, 14, 9, 0.15, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#c2f0ff';
+    c.beginPath();
+    c.arc(49, 82, 4.5, 0, Math.PI * 2);
+    c.arc(95, 82, 4.5, 0, Math.PI * 2);
+    c.fill();
+
+    // Choir singing mouth oval
+    c.fillStyle = '#151020';
+    c.beginPath();
+    c.ellipse(72, 124, 11, 16, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  private paintSpiritBell(c: CanvasRenderingContext2D): void {
+    // Ornate golden cathedral spirit bell (128x144)
+    const g = c.createLinearGradient(24, 20, 104, 126);
+    g.addColorStop(0, '#fff4be');
+    g.addColorStop(0.55, '#dfa844');
+    g.addColorStop(1, '#7a4e1c');
+    c.fillStyle = g;
+    c.strokeStyle = '#160f14';
+    c.lineWidth = 4.5;
+
+    // Suspension ring
+    c.beginPath();
+    c.arc(64, 18, 10, 0, Math.PI * 2);
+    c.stroke();
+
+    // Flared gothic bell dome
+    c.beginPath();
+    c.moveTo(64, 24);
+    c.bezierCurveTo(96, 26, 98, 78, 114, 114);
+    c.quadraticCurveTo(64, 126, 14, 114);
+    c.bezierCurveTo(30, 78, 32, 26, 64, 24);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Clapper orb
+    c.fillStyle = '#fff5cf';
+    c.beginPath();
+    c.arc(64, 124, 11, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    // Etched gothic arch filigree
+    c.strokeStyle = 'rgba(32, 18, 10, 0.55)';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(32, 98);
+    c.quadraticCurveTo(64, 106, 96, 98);
+    c.moveTo(64, 42);
+    c.lineTo(64, 88);
+    c.stroke();
+  }
+
+  private paintBossAntler(c: CanvasRenderingContext2D): void {
+    // Branching gilded stag antler sweeping up & right (192x160)
+    c.strokeStyle = '#140c10';
+    c.lineWidth = 18;
+    const drawBranches = () => {
+      c.beginPath();
+      c.moveTo(22, 146);
+      c.bezierCurveTo(62, 122, 112, 90, 174, 24);
+      // Fork 1
+      c.moveTo(62, 118);
+      c.quadraticCurveTo(54, 68, 76, 26);
+      // Fork 2
+      c.moveTo(106, 86);
+      c.quadraticCurveTo(108, 44, 134, 12);
+      // Fork 3
+      c.moveTo(132, 66);
+      c.quadraticCurveTo(158, 66, 182, 54);
+      c.stroke();
+    };
+    drawBranches();
+
+    const g = c.createLinearGradient(22, 146, 174, 16);
+    g.addColorStop(0, '#8f5d2c');
+    g.addColorStop(0.5, '#e8b658');
+    g.addColorStop(1, '#fff2c4');
+    c.strokeStyle = g;
+    c.lineWidth = 10;
+    drawBranches();
+  }
+
+  private paintWitchHat(c: CanvasRenderingContext2D): void {
+    // Tall crooked pointed ash-witch hat (192x176)
+    const g = c.createLinearGradient(32, 14, 164, 158);
+    g.addColorStop(0, '#5a5068');
+    g.addColorStop(0.6, '#30293b');
+    g.addColorStop(1, '#181421');
+    c.fillStyle = g;
+    c.strokeStyle = '#0e0a12';
+    c.lineWidth = 5;
+
+    // Wide drooping tattered brim
+    c.beginPath();
+    c.ellipse(96, 142, 86, 24, -0.04, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    // Crooked bent spire cone
+    c.beginPath();
+    c.moveTo(46, 136);
+    c.quadraticCurveTo(64, 64, 114, 34);
+    c.quadraticCurveTo(148, 16, 164, 40);
+    c.quadraticCurveTo(132, 54, 128, 78);
+    c.quadraticCurveTo(134, 108, 146, 136);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Glowing ember ribbon & tarnished iron buckle
+    c.fillStyle = '#c85a32';
+    c.fillRect(52, 116, 88, 18);
+    c.strokeRect(52, 116, 88, 18);
+    c.fillStyle = '#f2c262';
+    c.fillRect(84, 113, 24, 24);
+    c.strokeRect(84, 113, 24, 24);
+  }
+
+  private paintGraveSpade(c: CanvasRenderingContext2D): void {
+    // Heavy iron crypt gravedigger's spade (256x112), shaft horizontal y=56, blade at right
+    c.strokeStyle = '#120e16';
+    c.lineWidth = 5;
+
+    // D-grip handle at left
+    c.fillStyle = '#6c4d36';
+    c.beginPath();
+    c.roundRect(10, 34, 24, 44, 8);
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#5a3d2a';
+    c.fillRect(28, 48, 142, 16);
+    c.strokeRect(28, 48, 142, 16);
+
+    // Heavy notched weathered iron spade blade at right
+    const blade = c.createLinearGradient(168, 18, 246, 94);
+    blade.addColorStop(0, '#cfd4dc');
+    blade.addColorStop(0.55, '#7c828f');
+    blade.addColorStop(1, '#3b3e49');
+    c.fillStyle = blade;
+    c.beginPath();
+    c.moveTo(166, 22);
+    c.lineTo(212, 24);
+    c.quadraticCurveTo(248, 56, 212, 88);
+    c.lineTo(166, 90);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Central iron ridge
+    c.beginPath();
+    c.moveTo(166, 56);
+    c.lineTo(222, 56);
+    c.stroke();
+  }
+
+  private paintBossJaw(c: CanvasRenderingContext2D): void {
+    // Fanged leviathan / drain-serpent armored head & jaw (200x160), facing right
+    const g = c.createLinearGradient(16, 18, 184, 144);
+    g.addColorStop(0, '#729c9e');
+    g.addColorStop(0.55, '#3b5d66');
+    g.addColorStop(1, '#1b2b34');
+    c.fillStyle = g;
+    c.strokeStyle = '#0d1218';
+    c.lineWidth = 5;
+
+    // Armored upper skull & mandible
+    c.beginPath();
+    c.moveTo(16, 84);
+    c.quadraticCurveTo(38, 14, 134, 24);
+    c.lineTo(188, 62);
+    c.lineTo(126, 76);
+    c.lineTo(176, 114);
+    c.quadraticCurveTo(106, 150, 18, 124);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Curved bone fangs inside maw
+    c.fillStyle = '#f4ebd4';
+    const fangs: ReadonlyArray<readonly [number, number, number, number]> = [
+      [136, 68, 144, 92],
+      [158, 64, 164, 88],
+      [174, 62, 180, 82],
+      [134, 108, 142, 86],
+      [156, 108, 162, 88],
+    ];
+    for (const [x0, y0, tx, ty] of fangs) {
+      c.beginPath();
+      c.moveTo(x0 - 6, y0);
+      c.lineTo(tx, ty);
+      c.lineTo(x0 + 6, y0);
+      c.closePath();
+      c.fill();
+      c.stroke();
+    }
+
+    // Glowing amber culvert/abyssal eye
+    c.fillStyle = '#ffe078';
+    c.beginPath();
+    c.arc(98, 48, 12, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+  }
+
+  private paintAutumnLeaf(c: CanvasRenderingContext2D): void {
+    // Neutral ivory-white crisp storybook leaf/petal (64x64) for clean per-biome tinting!
+    c.fillStyle = '#ffffff';
+    c.strokeStyle = 'rgba(24, 14, 18, 0.72)';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(10, 52);
+    c.quadraticCurveTo(14, 14, 54, 10);
+    c.quadraticCurveTo(50, 50, 10, 52);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(10, 52);
+    c.lineTo(44, 20);
+    c.stroke();
+  }
+
+  private paintCathedralArch(c: CanvasRenderingContext2D): void {
+    // Towering stone gothic reliquary cathedral body with stained-glass lancets (240x256)
+    const stone = c.createLinearGradient(20, 16, 220, 248);
+    stone.addColorStop(0, '#9692a6');
+    stone.addColorStop(0.55, '#595569');
+    stone.addColorStop(1, '#2b2836');
+    c.fillStyle = stone;
+    c.strokeStyle = '#120f1a';
+    c.lineWidth = 5;
+
+    // Stepped gothic nave & side buttresses
+    c.beginPath();
+    c.moveTo(30, 246);
+    c.lineTo(30, 106);
+    c.lineTo(66, 62);
+    c.lineTo(120, 10);
+    c.lineTo(174, 62);
+    c.lineTo(210, 106);
+    c.lineTo(210, 246);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Glowing stained-glass central lancet window
+    const glow = c.createRadialGradient(120, 152, 8, 120, 152, 68);
+    glow.addColorStop(0, '#fff7cc');
+    glow.addColorStop(0.55, '#f2b84b');
+    glow.addColorStop(1, '#9e3b56');
+    c.fillStyle = glow;
+    c.beginPath();
+    c.moveTo(86, 228);
+    c.lineTo(86, 132);
+    c.quadraticCurveTo(120, 74, 154, 132);
+    c.lineTo(154, 228);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Rose window medallion above lancet
+    c.fillStyle = '#ffe58f';
+    c.beginPath();
+    c.arc(120, 74, 22, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    // Iron window mullion tracery
+    c.strokeStyle = '#1a1524';
+    c.lineWidth = 3.5;
+    c.beginPath();
+    c.moveTo(120, 96);
+    c.lineTo(120, 228);
+    c.moveTo(86, 166);
+    c.lineTo(154, 166);
+    c.stroke();
+  }
+
+  private paintHiveCocoon(c: CanvasRenderingContext2D): void {
+    // Bioluminescent veined bog-hive cocoon / silk nest (176x208)
+    const g = c.createRadialGradient(88, 96, 12, 88, 104, 86);
+    g.addColorStop(0, '#e8ffd0');
+    g.addColorStop(0.45, '#86b57c');
+    g.addColorStop(1, '#26382f');
+    c.fillStyle = g;
+    c.strokeStyle = '#101614';
+    c.lineWidth = 5;
+
+    c.beginPath();
+    c.moveTo(88, 12);
+    c.bezierCurveTo(152, 24, 168, 126, 88, 196);
+    c.bezierCurveTo(8, 126, 24, 24, 88, 12);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Organic ribbed honeycomb / silk wrap ridges
+    c.strokeStyle = 'rgba(18, 26, 22, 0.55)';
+    c.lineWidth = 4;
+    for (const ry of [54, 92, 130, 162]) {
+      c.beginPath();
+      c.moveTo(32, ry);
+      c.quadraticCurveTo(88, ry + 18, 144, ry);
+      c.stroke();
+    }
+
+    // Glowing bio-pores
+    c.fillStyle = 'rgba(255, 250, 198, 0.85)';
+    for (const [px, py, pr] of [
+      [64, 76, 9],
+      [112, 84, 8],
+      [88, 118, 11],
+      [70, 146, 7],
+    ]) {
+      c.beginPath();
+      c.arc(px, py, pr, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+
+  private paintLightbeamRibbon(c: CanvasRenderingContext2D): void {
+    // Blinding white-core gothic lightbeam ribbon (256x96) for projectile.kind === 'lightbeam'
+    const g = c.createLinearGradient(0, 0, 0, 96);
+    g.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+    g.addColorStop(0.24, 'rgba(255, 248, 226, 0.52)');
+    g.addColorStop(0.5, 'rgba(255, 255, 255, 1.0)');
+    g.addColorStop(0.76, 'rgba(255, 248, 226, 0.52)');
+    g.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    c.fillStyle = g;
+    c.fillRect(10, 4, 236, 88);
+
+    // Tapered feathered beam caps at left & right edges
+    const horiz = c.createLinearGradient(0, 48, 256, 48);
+    horiz.addColorStop(0.0, 'rgba(255,255,255,0)');
+    horiz.addColorStop(0.12, 'rgba(255,255,255,1)');
+    horiz.addColorStop(0.88, 'rgba(255,255,255,1)');
+    horiz.addColorStop(1.0, 'rgba(255,255,255,0)');
+    c.globalCompositeOperation = 'destination-in';
+    c.fillStyle = horiz;
+    c.fillRect(0, 0, 256, 96);
+    c.globalCompositeOperation = 'source-over';
   }
 }
 

@@ -16,6 +16,7 @@
 import {
   PHYSICS,
   TILE,
+  type BiomeId,
   type BiomePalette,
   type RenderSettings,
   type RoomDef,
@@ -446,7 +447,7 @@ export class WebGL2Renderer {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     // 1. Parallax moonlit gothic backdrop (screen-aligned quads)
-    this.drawBackdrop(palette, timeSec);
+    this.drawBackdrop(palette, state.biomeId, timeSec);
 
     // 2. Frustum-culled Room Tiles
     if (room) {
@@ -532,7 +533,7 @@ export class WebGL2Renderer {
   // BACKDROP PARALLAX & FRUSTUM-CULLED ROOM TILES
   // ==========================================================================
 
-  private drawBackdrop(palette: BiomePalette, timeSec: number): void {
+  private drawBackdrop(palette: BiomePalette, biomeId: BiomeId, timeSec: number): void {
     const [topR, topG, topB] = parseHexRgb(palette.skyTop, [0.06, 0.06, 0.12]);
     const [botR, botG, botB] = parseHexRgb(palette.skyBottom, [0.16, 0.14, 0.24]);
     const [farR, farG, farB] = parseHexRgb(palette.farLayer, [0.12, 0.11, 0.19]);
@@ -559,12 +560,50 @@ export class WebGL2Renderer {
       );
     }
 
-    // Pale fairy-tale moon & soft moonlight halo in upper sky
+    // Per-biome signature celestial bodies & sky accents
     const moonX = this.fbWidth * 0.74 - ((this.viewLeft * 0.025) % (this.fbWidth * 0.3));
     const moonY = this.fbHeight * 0.22;
     const moonR = Math.min(this.fbWidth, this.fbHeight) * 0.18;
-    this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 3.4, moonR * 3.4, 0, accR, accG, accB, 0.24);
-    this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 1.2, moonR * 1.2, 0, 0.98, 0.95, 0.86, 0.85);
+
+    if (biomeId === 'AE') {
+      // Starwatch Spire: twinkling starfield + giant pale luminous crescent moon
+      for (let s = 0; s < 18; s++) {
+        const sx = ((s * 211 + 97) % 1000) * 0.001 * this.fbWidth;
+        const sy = ((s * 137 + 43) % 520) * 0.001 * this.fbHeight;
+        const tw = 0.25 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(timeSec * (1.8 + (s % 4) * 0.6) + s), 2);
+        const sz = (3 + (s % 3) * 2) * this.dpr;
+        this.pushScreenQuad('soft_circle', sx, sy, sz * 2.2, sz * 2.2, 0, 0.82, 0.94, 1.0, tw);
+      }
+      const bigR = moonR * 1.55;
+      this.pushScreenQuad('soft_circle', moonX, moonY, bigR * 3.4, bigR * 3.4, 0, 0.62, 0.86, 1.0, 0.28);
+      this.pushScreenQuad('soft_circle', moonX, moonY, bigR * 1.35, bigR * 1.35, 0, 0.92, 0.97, 1.0, 0.92);
+      // Occulting sky-colored disc carves a crisp storybook crescent
+      const skyMixR = Math.min(1, lerp(topR, botR, 0.22) * 1.45 + 0.05);
+      const skyMixG = Math.min(1, lerp(topG, botG, 0.22) * 1.45 + 0.06);
+      const skyMixB = Math.min(1, lerp(topB, botB, 0.22) * 1.48 + 0.09);
+      this.pushScreenQuad('soft_circle', moonX + bigR * 0.36, moonY - bigR * 0.14, bigR * 1.15, bigR * 1.15, 0, skyMixR, skyMixG, skyMixB, 0.95);
+    } else if (biomeId === 'AC_AQ') {
+      // Empress's Spire: ominous crimson eclipse moon with blazing corona
+      const eR = moonR * 1.35;
+      const pulse = 1 + Math.sin(timeSec * 2.4) * 0.06;
+      this.pushScreenQuad('soft_circle', moonX, moonY, eR * 3.8 * pulse, eR * 3.8 * pulse, 0, 0.96, 0.2, 0.3, 0.34);
+      this.pushScreenQuad('soft_circle', moonX, moonY, eR * 1.48 * pulse, eR * 1.48 * pulse, 0, 1.0, 0.42, 0.36, 0.92);
+      this.pushScreenQuad('soft_circle', moonX, moonY, eR * 1.12, eR * 1.12, 0, 0.08, 0.02, 0.06, 0.98);
+    } else if (biomeId === 'AK') {
+      // Amber Woods: oversized warm golden harvest moon low above the boughs
+      const hR = moonR * 1.48;
+      const hY = this.fbHeight * 0.28;
+      this.pushScreenQuad('soft_circle', moonX, hY, hR * 3.6, hR * 3.6, 0, 1.0, 0.62, 0.24, 0.3);
+      this.pushScreenQuad('soft_circle', moonX, hY, hR * 1.35, hR * 1.35, 0, 1.0, 0.84, 0.48, 0.9);
+    } else if (biomeId === 'r_Well' || biomeId === 'AP' || biomeId === 'AT') {
+      // Subterranean vaults: diffused distant shaft/oculus glow high above
+      this.pushScreenQuad('soft_circle', moonX, this.fbHeight * 0.14, moonR * 3.2, moonR * 2.1, 0, accR, accG, accB, 0.18);
+      this.pushScreenQuad('par_mist', moonX, this.fbHeight * 0.32, moonR * 2.2, this.fbHeight * 0.52, 0, fogR, fogG, fogB, 0.22);
+    } else {
+      // Pale fairy-tale moon & soft moonlight halo in upper sky
+      this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 3.4, moonR * 3.4, 0, accR, accG, accB, 0.24);
+      this.pushScreenQuad('soft_circle', moonX, moonY, moonR * 1.2, moonR * 1.2, 0, 0.98, 0.95, 0.86, 0.85);
+    }
 
     // Far parallax ridge hills (0.14x)
     const hillW = this.fbWidth * 0.55;
@@ -585,8 +624,9 @@ export class WebGL2Renderer {
     // Drifting twilight mist band (0.30x + gentle wind drift)
     const mistSpan = this.fbWidth * 0.65;
     const mistOff = (((this.viewLeft * 0.3 + timeSec * 28) % mistSpan) + mistSpan) % mistSpan;
+    const mistAlpha = biomeId === 'AB' ? 0.5 : biomeId === 'AG' ? 0.48 : 0.42;
     for (let x = -mistOff; x < this.fbWidth + mistSpan; x += mistSpan * 0.75) {
-      this.pushScreenQuad('par_mist', x, this.fbHeight * 0.72, mistSpan, this.fbHeight * 0.36, 0, fogR, fogG, fogB, 0.42);
+      this.pushScreenQuad('par_mist', x, this.fbHeight * 0.72, mistSpan, this.fbHeight * 0.36, 0, fogR, fogG, fogB, mistAlpha);
     }
 
     // Midground dark silhouetted arches/woods (0.42x)
@@ -595,6 +635,24 @@ export class WebGL2Renderer {
     const midOff = (((this.viewLeft * 0.42) % midSpan) + midSpan) % midSpan;
     for (let x = -midOff; x < this.fbWidth + midSpan; x += midSpan) {
       this.pushScreenQuad('par_spire', x, this.fbHeight - midH * 0.35, midSpan * 0.62, midH, 0, midR, midG, midB, 0.72);
+    }
+
+    // Subtle biome-specific lower horizon shimmer/reflection accents
+    if (biomeId === 'AD') {
+      // Lantern Docks: shimmering harbor water reflection tint & gentle moonlight ripples
+      this.pushScreenQuad('solid_white', this.fbWidth * 0.5, this.fbHeight * 0.89, this.fbWidth + 4, this.fbHeight * 0.24, 0, 0.12, 0.28, 0.42, 0.32);
+      for (let r = 0; r < 5; r++) {
+        const ry = this.fbHeight * (0.81 + r * 0.036);
+        const rw = (110 + r * 36) * this.dpr * (0.88 + Math.sin(timeSec * 2.2 + r) * 0.14);
+        const rx = moonX + Math.sin(timeSec * 1.7 + r * 1.4) * 26 * this.dpr;
+        this.pushScreenQuad('soft_circle', rx, ry, rw, 9 * this.dpr, 0, 0.96, 0.84, 0.54, 0.22 - r * 0.025);
+      }
+    } else if (biomeId === 'AB') {
+      // Whispering Bog: subtle bioluminescent green fen glow along water mist
+      this.pushScreenQuad('par_mist', this.fbWidth * 0.5, this.fbHeight * 0.88, this.fbWidth * 1.1, this.fbHeight * 0.26, 0, 0.42, 0.88, 0.48, 0.16);
+    } else if (biomeId === 'AG') {
+      // Ashen Valley: warm cinder horizon haze
+      this.pushScreenQuad('par_mist', this.fbWidth * 0.5, this.fbHeight * 0.88, this.fbWidth * 1.1, this.fbHeight * 0.24, 0, 0.94, 0.46, 0.22, 0.14);
     }
   }
 
@@ -1037,7 +1095,7 @@ export class WebGL2Renderer {
     c.fillStyle = palette.skyTop;
     c.fillRect(0, 0, this.fbWidth, this.fbHeight);
 
-    this.drawBackdrop(palette, timeSec);
+    this.drawBackdrop(palette, state.biomeId, timeSec);
     if (room) {
       this.drawRoomTiles(state, room, palette, timeSec);
     }

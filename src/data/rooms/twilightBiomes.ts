@@ -1,0 +1,1132 @@
+import type { RoomDef } from '../../contracts/index.ts';
+import {
+  T,
+  bottomExit,
+  buildGrid,
+  cx,
+  fy,
+  leftExit,
+  py,
+  rightExit,
+  spawnFromLeft,
+  spawnFromRight,
+  topExit,
+} from './helpers.ts';
+
+// ============================================================================
+// BIOME 10: MIDNIGHT MIRE (AL) — 5 ROOMS
+// ============================================================================
+
+const AL_01_grid = buildGrid([
+  '####################',
+  '#..................#',
+  '#..................#',
+  '#............----..#',
+  '#..................#',
+  '#..................#',
+  '....................',
+  '....................',
+  '####################',
+  '####################',
+]);
+
+const AL_02_grid = buildGrid([
+  '##########..##########',
+  '#.........NN.........#',
+  '#.........NN.........#',
+  '#...---...NN...---...#',
+  '#.........NN.........#',
+  '#.........NN.........#',
+  '......................',
+  '.....P..........P.....',
+  '######################',
+  '######################',
+]);
+
+const AL_03_grid = buildGrid([
+  '######################',
+  '#....................#',
+  '......................',
+  '......................',
+  '######..........######',
+  '#....NN..............#',
+  '#....NN..----........#',
+  '#....NN..............#',
+  '#....NN....P..........',
+  '#....NN...............',
+  '######################',
+  '######################',
+]);
+
+const AL_04_grid = buildGrid([
+  '#############..#####',
+  '#............NN....#',
+  '#............NN....#',
+  '#...----.....NN....#',
+  '#............NN....#',
+  '######...----......#',
+  '#....B.............#',
+  '#....B.....P.......#',
+  '######---..........#',
+  '#............P.....#',
+  '####--##############',
+  '####..##############',
+]);
+
+const AL_05_grid = buildGrid([
+  '######################',
+  '#.................#..#',
+  '#.................#..#',
+  '#.................#..#',
+  '#.................#..#',
+  '#...---......---..#..#',
+  '.D................D..#',
+  '.D................D..#',
+  '######################',
+  '######################',
+]);
+
+// ============================================================================
+// BIOME 11: PORCELAIN ATELIER (AF) — 5 ROOMS
+// ============================================================================
+
+const AF_01_grid = buildGrid([
+  '####################',
+  '#..................#',
+  '#..................#',
+  '#............----..#',
+  '#..................#',
+  '#..................#',
+  '....................',
+  '....................',
+  '####################',
+  '####################',
+]);
+
+const AF_02_grid = buildGrid([
+  '#############..#####',
+  '#............NN....#',
+  '#...NN.......NN....#',
+  '#...NN..---..NN....#',
+  '#...NN.......NN....#',
+  '#...NN.......NN....#',
+  '#..................#',
+  '#..................#',
+  '####--##############',
+  '####..##############',
+]);
+
+const AF_03_grid = buildGrid([
+  '######################',
+  '#....................#',
+  '.....NN........NN.....',
+  '.....NN........NN.....',
+  '######...----...######',
+  '#....NN........NN....#',
+  '#....NN........NN....#',
+  '#....NN..----..NN....#',
+  '#....NN........NN.....',
+  '#.....................',
+  '##########--##########',
+  '##########..##########',
+]);
+
+const AF_04_grid = buildGrid([
+  '####################',
+  '#..................#',
+  '#....NN......NN....#',
+  '#....NN.----.NN....#',
+  '#....NN......NN....#',
+  '#....NN......NN....#',
+  '....................',
+  '....................',
+  '#####^^^####^^^#####',
+  '####################',
+]);
+
+const AF_05_grid = buildGrid([
+  '######################',
+  '#.................#..#',
+  '#.................#..#',
+  '#.................#..#',
+  '#.................#..#',
+  '#...---......---..#..#',
+  '.D................D..#',
+  '.D................D..#',
+  '######################',
+  '######################',
+]);
+
+// ============================================================================
+// BIOME 12: WITHERED KEEP (AU) — 5 ROOMS
+// ============================================================================
+
+const AU_01_grid = buildGrid([
+  '####################',
+  '#..................#',
+  '#..................#',
+  '#............----..#',
+  '#..................#',
+  '#..................#',
+  '....................',
+  '....................',
+  '####################',
+  '####################',
+]);
+
+const AU_02_grid = buildGrid([
+  '######################',
+  '#....................#',
+  '#.....----...........#',
+  '#..............----..#',
+  '#....................#',
+  '#....................#',
+  '.....CC...CC...CC.....',
+  '......................',
+  '#####^^^^^^^^^^^^#####',
+  '######################',
+]);
+
+const AU_03_grid = buildGrid([
+  '######################',
+  '#....................#',
+  '#....................#',
+  '#....----....----....#',
+  '#....................#',
+  '#....................#',
+  '......................',
+  '......................',
+  '##########--##########',
+  '##########..##########',
+]);
+
+const AU_04_grid = buildGrid([
+  '####..##############',
+  '#...NN.............#',
+  '#...NN.............#',
+  '#...NN..CC...CC....#',
+  '#...NN.............#',
+  '#.....----....----.#',
+  '#..................#',
+  '#...CC....CC.......#',
+  '#............NN....#',
+  '#............NN....#',
+  '#############--#####',
+  '#############..#####',
+]);
+
+const AU_05_grid = buildGrid([
+  '######################',
+  '#.................#..#',
+  '#.................#..#',
+  '#.................#..#',
+  '#.................#..#',
+  '#...---......---..#..#',
+  '.D................D..#',
+  '.D................D..#',
+  '######################',
+  '######################',
+]);
+
+export const TWILIGHT_BIOME_ROOMS: readonly RoomDef[] = [
+  // ==========================================================================
+  // BIOME 10: MIDNIGHT MIRE (AL_01..05)
+  // ==========================================================================
+
+  {
+    id: 'AL_01',
+    retailRoomId: 'r_AL_01',
+    biomeId: 'AL',
+    name: 'Midnight Mire — Ink-Fen Lantern Camp',
+    ...AL_01_grid,
+    spawnX: spawnFromLeft(),
+    spawnY: fy(8),
+    isSaveTentRoom: true,
+    exits: [
+      leftExit('exit_AL_01_left', 6, 2, 'AK_04', spawnFromRight(20), fy(8), 'Dusk Fen Trail'),
+      rightExit('exit_AL_01_right', 20, 6, 2, 'AL_02', spawnFromLeft(), fy(8), 'Silk-Draped Fen'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AL01_page',
+        kind: 'story_page',
+        amount: 1,
+        x: cx(14),
+        y: py(3),
+        label: 'Silk of the Midnight Fen',
+      },
+      {
+        id: 'pk_AL01_sparks',
+        kind: 'sparks',
+        amount: 40,
+        x: cx(16),
+        y: py(8),
+        label: 'Mire Lantern Sparks',
+      },
+    ],
+    enemies: [],
+    props: [
+      { id: 'prop_AL01_tent', kind: 'save_tent', x: cx(6), y: fy(8) },
+      { id: 'prop_AL01_lantern_1', kind: 'lantern', x: cx(4), y: fy(8) },
+      { id: 'prop_AL01_lantern_2', kind: 'lantern', x: cx(8), y: fy(8) },
+      { id: 'prop_AL01_lantern_3', kind: 'lantern', x: cx(16), y: fy(8) },
+      {
+        id: 'prop_AL01_sign',
+        kind: 'signpost',
+        x: cx(10),
+        y: fy(8),
+        text: 'Midnight Mire — Crackling silk nodes launch Cinder skyward. Seek Tireless Claws east to climb without tiring.',
+      },
+    ],
+    mapPos: { x: 43, y: 6, w: 2, h: 1 },
+    darknessLevel: 0.78,
+  },
+
+  {
+    id: 'AL_02',
+    retailRoomId: 'r_AL_02',
+    biomeId: 'AL',
+    name: 'Midnight Mire — Silk-Draped Fen',
+    ...AL_02_grid,
+    spawnX: spawnFromLeft(),
+    spawnY: fy(8),
+    exits: [
+      leftExit('exit_AL_02_left', 6, 2, 'AL_01', spawnFromRight(20), fy(8), 'Ink-Fen Lantern Camp'),
+      topExit('exit_AL_02_up', 10, 2, 'AL_04', cx(4), fy(10), 'Storm-Silk Chimney'),
+      rightExit('exit_AL_02_right', 22, 6, 2, 'AL_03', spawnFromLeft(), fy(4), 'Mire Outskirts'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AL02_endless_climb',
+        kind: 'ability',
+        abilityId: 'endless_climb',
+        x: cx(8),
+        y: py(8),
+        label: 'Tireless Claws (Endless Climb)',
+      },
+      {
+        id: 'pk_AL02_trinket_slot',
+        kind: 'trinket_slot',
+        amount: 2,
+        x: cx(5),
+        y: py(3),
+        label: 'Mire Trinket Slots',
+      },
+      {
+        id: 'pk_AL02_token',
+        kind: 'workshop_token',
+        amount: 1,
+        x: cx(16),
+        y: py(3),
+        label: 'Silk Fen Workshop Token',
+      },
+    ],
+    enemies: [
+      {
+        id: 'en_AL02_jelly',
+        archetype: 'mire_jelly',
+        x: cx(13),
+        y: fy(5),
+        patrolMinX: cx(8),
+        patrolMaxX: cx(18),
+      },
+      {
+        id: 'en_AL02_spinner',
+        archetype: 'hostel_spinner',
+        x: cx(16),
+        y: fy(3),
+        patrolMinX: cx(12),
+        patrolMaxX: cx(19),
+      },
+    ],
+    props: [
+      { id: 'prop_AL02_lantern_1', kind: 'lantern', x: cx(3), y: fy(8) },
+      { id: 'prop_AL02_lantern_2', kind: 'lantern', x: cx(18), y: fy(8) },
+    ],
+    mapPos: { x: 45, y: 6, w: 2, h: 1 },
+    darknessLevel: 0.78,
+  },
+
+  {
+    id: 'AL_03',
+    retailRoomId: 'r_AL_03',
+    biomeId: 'AL',
+    name: 'Midnight Mire — Mire Outskirts',
+    ...AL_03_grid,
+    spawnX: spawnFromLeft(),
+    spawnY: fy(4),
+    exits: [
+      leftExit('exit_AL_03_left', 2, 2, 'AL_02', spawnFromRight(22), fy(8), 'Silk-Draped Fen'),
+      rightExit('exit_AL_03_right_upper', 22, 2, 2, 'AL_05', Math.round(2.5 * T), fy(8), "Nest Collective's Web"),
+      rightExit('exit_AL_03_right_lower', 22, 8, 2, 'AT_01', spawnFromLeft(), fy(8), 'Barrow Crypt'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AL03_spirit_14',
+        kind: 'spirit',
+        amount: 1,
+        x: cx(11),
+        y: py(6),
+        label: 'Lost Spirit #14',
+      },
+      {
+        id: 'pk_AL03_scrounge_part',
+        kind: 'scrounge_part',
+        amount: 1,
+        x: cx(15),
+        y: py(10),
+        label: 'Scrounge Contraption Part #5',
+      },
+      {
+        id: 'pk_AL03_sparks',
+        kind: 'sparks',
+        amount: 45,
+        x: cx(8),
+        y: py(10),
+        label: 'Outskirts Sparks',
+      },
+    ],
+    enemies: [
+      {
+        id: 'en_AL03_jelly',
+        archetype: 'mire_jelly',
+        x: cx(11),
+        y: fy(4),
+        patrolMinX: cx(6),
+        patrolMaxX: cx(16),
+      },
+      {
+        id: 'en_AL03_ghoul',
+        archetype: 'crypt_ghoul',
+        x: cx(14),
+        y: fy(10),
+        patrolMinX: cx(9),
+        patrolMaxX: cx(19),
+      },
+    ],
+    props: [
+      { id: 'prop_AL03_lantern_1', kind: 'lantern', x: cx(4), y: fy(4) },
+      { id: 'prop_AL03_lantern_2', kind: 'lantern', x: cx(18), y: fy(4) },
+      { id: 'prop_AL03_lantern_3', kind: 'lantern', x: cx(18), y: fy(10) },
+    ],
+    mapPos: { x: 47, y: 6, w: 2, h: 4 },
+    darknessLevel: 0.80,
+  },
+
+  {
+    id: 'AL_04',
+    retailRoomId: 'r_AL_04',
+    biomeId: 'AL',
+    name: 'Midnight Mire — Storm-Silk Chimney',
+    ...AL_04_grid,
+    spawnX: cx(4),
+    spawnY: fy(10),
+    exits: [
+      bottomExit('exit_AL_04_down', 12, 4, 2, 'AL_02', cx(10), fy(2), 'Silk-Draped Fen'),
+      topExit('exit_AL_04_up', 13, 2, 'AF_02', cx(4), fy(8), 'Porcelain Atelier'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AL04_briar_pin',
+        kind: 'trinket',
+        trinketId: 'briar_pin',
+        x: cx(5),
+        y: py(3),
+        label: 'Briar Pin',
+      },
+      {
+        id: 'pk_AL04_witch_3',
+        kind: 'witch_fragment',
+        amount: 1,
+        x: cx(2),
+        y: py(8),
+        label: 'Witch Spirit Fragment #3',
+      },
+      {
+        id: 'pk_AL04_token',
+        kind: 'workshop_token',
+        amount: 1,
+        x: cx(11),
+        y: py(5),
+        label: 'Chimney Workshop Token',
+      },
+    ],
+    enemies: [
+      {
+        id: 'en_AL04_jelly',
+        archetype: 'mire_jelly',
+        x: cx(10),
+        y: fy(7),
+        patrolMinX: cx(7),
+        patrolMaxX: cx(16),
+      },
+      {
+        id: 'en_AL04_spinner',
+        archetype: 'hostel_spinner',
+        x: cx(9),
+        y: fy(3),
+        patrolMinX: cx(5),
+        patrolMaxX: cx(14),
+      },
+    ],
+    props: [
+      { id: 'prop_AL04_lantern_1', kind: 'lantern', x: cx(7), y: fy(10) },
+      { id: 'prop_AL04_lantern_2', kind: 'lantern', x: cx(11), y: fy(5) },
+    ],
+    mapPos: { x: 45, y: 4, w: 2, h: 2 },
+    darknessLevel: 0.78,
+  },
+
+  // Boss #8: The Nest Collective (Golden Feather #6)
+  {
+    id: 'AL_05',
+    retailRoomId: 'r_AL_05_Boss',
+    biomeId: 'AL',
+    name: "Midnight Mire — Nest Collective's Web",
+    ...AL_05_grid,
+    spawnX: Math.round(2.5 * T),
+    spawnY: fy(8),
+    isBossArena: true,
+    bossId: 'nest_collective',
+    exits: [
+      leftExit('exit_AL_05_left', 6, 2, 'AL_03', spawnFromRight(22), fy(4), 'Mire Outskirts'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AL05_golden_feather_6',
+        kind: 'golden_feather',
+        amount: 1,
+        x: cx(19),
+        y: py(8),
+        label: 'Golden Feather #6',
+      },
+      {
+        id: 'pk_AL05_token',
+        kind: 'workshop_token',
+        amount: 2,
+        x: cx(20),
+        y: py(8),
+        label: 'Mire Boss Workshop Tokens',
+      },
+    ],
+    enemies: [],
+    props: [
+      { id: 'prop_AL05_lantern_1', kind: 'lantern', x: cx(3), y: fy(8) },
+      { id: 'prop_AL05_lantern_2', kind: 'lantern', x: cx(10), y: fy(8) },
+      { id: 'prop_AL05_lantern_3', kind: 'lantern', x: cx(16), y: fy(8) },
+      { id: 'prop_AL05_lantern_4', kind: 'lantern', x: cx(19), y: fy(8) },
+      {
+        id: 'prop_AL05_boss_trigger',
+        kind: 'boss_trigger',
+        bossId: 'nest_collective',
+        x: cx(6),
+        y: fy(8),
+      },
+    ],
+    mapPos: { x: 49, y: 6, w: 3, h: 1 },
+    darknessLevel: 0.74,
+  },
+
+  // ==========================================================================
+  // BIOME 11: PORCELAIN ATELIER (AF_01..05)
+  // ==========================================================================
+
+  {
+    id: 'AF_01',
+    retailRoomId: 'r_AF_01',
+    biomeId: 'AF',
+    name: 'Porcelain Atelier — Gilded Foyer',
+    ...AF_01_grid,
+    spawnX: spawnFromLeft(),
+    spawnY: fy(8),
+    isSaveTentRoom: true,
+    exits: [
+      leftExit('exit_AF_01_left', 6, 2, 'AE_04', spawnFromRight(20), fy(8), 'Skybridge of Mirrors'),
+      rightExit('exit_AF_01_right', 20, 6, 2, 'AF_03', spawnFromLeft(), fy(4), 'Hall of Bisque Tapestries'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AF01_page',
+        kind: 'story_page',
+        amount: 1,
+        x: cx(14),
+        y: py(3),
+        label: 'Notes on Porcelain Glaze',
+      },
+      {
+        id: 'pk_AF01_sparks',
+        kind: 'sparks',
+        amount: 40,
+        x: cx(16),
+        y: py(8),
+        label: 'Atelier Foyer Sparks',
+      },
+    ],
+    enemies: [],
+    props: [
+      { id: 'prop_AF01_tent', kind: 'save_tent', x: cx(6), y: fy(8) },
+      {
+        id: 'prop_AF01_vesper',
+        kind: 'npc',
+        npcId: 'vesper',
+        x: cx(10),
+        y: fy(8),
+        text: 'Vesper: "The Looking-Glass Weaver holds Wren in the upper mirror hall! Climb the woven tapestries and shatter her reflections."',
+      },
+      { id: 'prop_AF01_lantern_1', kind: 'lantern', x: cx(4), y: fy(8) },
+      { id: 'prop_AF01_lantern_2', kind: 'lantern', x: cx(8), y: fy(8) },
+      { id: 'prop_AF01_lantern_3', kind: 'lantern', x: cx(16), y: fy(8) },
+    ],
+    mapPos: { x: 43, y: 1, w: 2, h: 1 },
+    darknessLevel: 0.60,
+  },
+
+  {
+    id: 'AF_02',
+    retailRoomId: 'r_AF_02',
+    biomeId: 'AF',
+    name: 'Porcelain Atelier — Velvet Loom Mezzanine',
+    ...AF_02_grid,
+    spawnX: cx(4),
+    spawnY: fy(8),
+    exits: [
+      bottomExit('exit_AF_02_down', 10, 4, 2, 'AL_04', cx(13), fy(2), 'Storm-Silk Chimney'),
+      topExit('exit_AF_02_up', 13, 2, 'AF_03', cx(10), fy(10), 'Hall of Bisque Tapestries'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AF02_prism_shard',
+        kind: 'trinket',
+        trinketId: 'prism_shard',
+        x: cx(9),
+        y: py(3),
+        label: 'Prism Shard',
+      },
+      {
+        id: 'pk_AF02_token',
+        kind: 'workshop_token',
+        amount: 1,
+        x: cx(16),
+        y: py(8),
+        label: 'Loom Workshop Token',
+      },
+      {
+        id: 'pk_AF02_sparks',
+        kind: 'sparks',
+        amount: 40,
+        x: cx(10),
+        y: py(8),
+        label: 'Velvet Loom Sparks',
+      },
+    ],
+    enemies: [
+      {
+        id: 'en_AF02_doll',
+        archetype: 'porcelain_doll',
+        x: cx(12),
+        y: fy(8),
+        patrolMinX: cx(8),
+        patrolMaxX: cx(17),
+      },
+      {
+        id: 'en_AF02_owl',
+        archetype: 'spire_owl',
+        x: cx(9),
+        y: fy(5),
+        patrolMinX: cx(5),
+        patrolMaxX: cx(14),
+      },
+    ],
+    props: [
+      { id: 'prop_AF02_lantern_1', kind: 'lantern', x: cx(7), y: fy(8) },
+      { id: 'prop_AF02_lantern_2', kind: 'lantern', x: cx(15), y: fy(8) },
+    ],
+    mapPos: { x: 45, y: 3, w: 2, h: 1 },
+    darknessLevel: 0.62,
+  },
+
+  {
+    id: 'AF_03',
+    retailRoomId: 'r_AF_03',
+    biomeId: 'AF',
+    name: 'Porcelain Atelier — Hall of Bisque Tapestries',
+    ...AF_03_grid,
+    spawnX: spawnFromLeft(),
+    spawnY: fy(4),
+    exits: [
+      leftExit('exit_AF_03_left', 2, 2, 'AF_01', spawnFromRight(20), fy(8), 'Gilded Foyer'),
+      bottomExit('exit_AF_03_down', 12, 10, 2, 'AF_02', cx(13), fy(2), 'Velvet Loom Mezzanine'),
+      rightExit('exit_AF_03_right_upper', 22, 2, 2, 'AF_05', Math.round(2.5 * T), fy(8), "Looking-Glass Salon"),
+      rightExit('exit_AF_03_right_lower', 22, 8, 2, 'AF_04', spawnFromLeft(), fy(8), 'Gilded Gallery Bridge'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AF03_spirit_15',
+        kind: 'spirit',
+        amount: 1,
+        x: cx(11),
+        y: py(4),
+        label: 'Lost Spirit #15',
+      },
+      {
+        id: 'pk_AF03_trinket_slot',
+        kind: 'trinket_slot',
+        amount: 2,
+        x: cx(11),
+        y: py(7),
+        label: 'Atelier Trinket Slots',
+      },
+      {
+        id: 'pk_AF03_scrounge_part',
+        kind: 'scrounge_part',
+        amount: 1,
+        x: cx(3),
+        y: py(10),
+        label: 'Scrounge Contraption Part #6',
+      },
+    ],
+    enemies: [
+      {
+        id: 'en_AF03_doll',
+        archetype: 'porcelain_doll',
+        x: cx(15),
+        y: fy(10),
+        patrolMinX: cx(12),
+        patrolMaxX: cx(19),
+      },
+      {
+        id: 'en_AF03_spinner',
+        archetype: 'hostel_spinner',
+        x: cx(11),
+        y: fy(6),
+        patrolMinX: cx(7),
+        patrolMaxX: cx(15),
+      },
+    ],
+    props: [
+      { id: 'prop_AF03_lantern_1', kind: 'lantern', x: cx(4), y: fy(4) },
+      { id: 'prop_AF03_lantern_2', kind: 'lantern', x: cx(18), y: fy(4) },
+      { id: 'prop_AF03_lantern_3', kind: 'lantern', x: cx(18), y: fy(10) },
+    ],
+    mapPos: { x: 45, y: 1, w: 2, h: 2 },
+    darknessLevel: 0.62,
+  },
+
+  {
+    id: 'AF_04',
+    retailRoomId: 'r_AF_04',
+    biomeId: 'AF',
+    name: 'Porcelain Atelier — Gilded Gallery Bridge',
+    ...AF_04_grid,
+    spawnX: spawnFromLeft(),
+    spawnY: fy(8),
+    exits: [
+      leftExit('exit_AF_04_left', 6, 2, 'AF_03', spawnFromRight(22), fy(10), 'Hall of Bisque Tapestries'),
+      rightExit('exit_AF_04_right', 20, 6, 2, 'AU_01', spawnFromLeft(), fy(8), 'Withered Keep'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AF04_gilt_needle',
+        kind: 'trinket',
+        trinketId: 'gilt_needle',
+        x: cx(10),
+        y: py(3),
+        label: 'Gilt Needle',
+      },
+      {
+        id: 'pk_AF04_token',
+        kind: 'workshop_token',
+        amount: 1,
+        x: cx(10),
+        y: py(8),
+        label: 'Gallery Workshop Token',
+      },
+      {
+        id: 'pk_AF04_sparks',
+        kind: 'sparks',
+        amount: 50,
+        x: cx(17),
+        y: py(8),
+        label: 'Gilded Bridge Sparks',
+      },
+    ],
+    enemies: [
+      {
+        id: 'en_AF04_doll',
+        archetype: 'porcelain_doll',
+        x: cx(9),
+        y: fy(3),
+        patrolMinX: cx(8),
+        patrolMaxX: cx(11),
+      },
+      {
+        id: 'en_AF04_sentinel',
+        archetype: 'keep_sentinel',
+        x: cx(10),
+        y: fy(8),
+        patrolMinX: cx(8),
+        patrolMaxX: cx(11),
+      },
+    ],
+    props: [
+      { id: 'prop_AF04_lantern_1', kind: 'lantern', x: cx(3), y: fy(8) },
+      { id: 'prop_AF04_lantern_2', kind: 'lantern', x: cx(10), y: fy(8) },
+      { id: 'prop_AF04_lantern_3', kind: 'lantern', x: cx(17), y: fy(8) },
+    ],
+    mapPos: { x: 47, y: 2, w: 3, h: 1 },
+    darknessLevel: 0.62,
+  },
+
+  // Boss #9: The Looking-Glass Weaver (Wren Rescue)
+  {
+    id: 'AF_05',
+    retailRoomId: 'r_AF_05_Boss',
+    biomeId: 'AF',
+    name: 'Porcelain Atelier — Looking-Glass Salon',
+    ...AF_05_grid,
+    spawnX: Math.round(2.5 * T),
+    spawnY: fy(8),
+    isBossArena: true,
+    bossId: 'looking_glass_weaver',
+    exits: [
+      leftExit('exit_AF_05_left', 6, 2, 'AF_03', spawnFromRight(22), fy(4), 'Hall of Bisque Tapestries'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AF05_rescue_wren',
+        kind: 'family_rescue',
+        familyId: 'wren',
+        x: cx(19),
+        y: py(8),
+        label: 'Rescued Wren!',
+      },
+      {
+        id: 'pk_AF05_token',
+        kind: 'workshop_token',
+        amount: 2,
+        x: cx(20),
+        y: py(8),
+        label: 'Salon Workshop Tokens',
+      },
+    ],
+    enemies: [],
+    props: [
+      { id: 'prop_AF05_lantern_1', kind: 'lantern', x: cx(3), y: fy(8) },
+      { id: 'prop_AF05_lantern_2', kind: 'lantern', x: cx(10), y: fy(8) },
+      { id: 'prop_AF05_lantern_3', kind: 'lantern', x: cx(16), y: fy(8) },
+      { id: 'prop_AF05_lantern_4', kind: 'lantern', x: cx(19), y: fy(8) },
+      {
+        id: 'prop_AF05_boss_trigger',
+        kind: 'boss_trigger',
+        bossId: 'looking_glass_weaver',
+        x: cx(6),
+        y: fy(8),
+      },
+    ],
+    mapPos: { x: 47, y: 1, w: 3, h: 1 },
+    darknessLevel: 0.58,
+  },
+
+  // ==========================================================================
+  // BIOME 12: WITHERED KEEP (AU_01..05)
+  // ==========================================================================
+
+  {
+    id: 'AU_01',
+    retailRoomId: 'r_AU_01',
+    biomeId: 'AU',
+    name: 'Withered Keep — Bastion Watch Camp',
+    ...AU_01_grid,
+    spawnX: spawnFromLeft(),
+    spawnY: fy(8),
+    isSaveTentRoom: true,
+    exits: [
+      leftExit('exit_AU_01_left', 6, 2, 'AF_04', spawnFromRight(20), fy(8), 'Gilded Gallery Bridge'),
+      rightExit('exit_AU_01_right', 20, 6, 2, 'AU_02', spawnFromLeft(), fy(8), 'Crumbling Battlements'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AU01_page',
+        kind: 'story_page',
+        amount: 1,
+        x: cx(14),
+        y: py(3),
+        label: 'Oath of the Sevenfold Bell',
+      },
+      {
+        id: 'pk_AU01_sparks',
+        kind: 'sparks',
+        amount: 45,
+        x: cx(16),
+        y: py(8),
+        label: 'Keep Watch Sparks',
+      },
+    ],
+    enemies: [],
+    props: [
+      { id: 'prop_AU01_tent', kind: 'save_tent', x: cx(6), y: fy(8) },
+      { id: 'prop_AU01_lantern_1', kind: 'lantern', x: cx(4), y: fy(8) },
+      { id: 'prop_AU01_lantern_2', kind: 'lantern', x: cx(8), y: fy(8) },
+      { id: 'prop_AU01_lantern_3', kind: 'lantern', x: cx(16), y: fy(8) },
+      {
+        id: 'prop_AU01_sign',
+        kind: 'signpost',
+        x: cx(10),
+        y: fy(8),
+        text: 'Withered Keep — Cross the crumbling spike battlements swiftly. The seventh Golden Feather rests inside the Shrine east.',
+      },
+    ],
+    mapPos: { x: 50, y: 2, w: 2, h: 1 },
+    darknessLevel: 0.66,
+  },
+
+  {
+    id: 'AU_02',
+    retailRoomId: 'r_AU_02',
+    biomeId: 'AU',
+    name: 'Withered Keep — Crumbling Battlements',
+    ...AU_02_grid,
+    spawnX: spawnFromLeft(),
+    spawnY: fy(8),
+    exits: [
+      leftExit('exit_AU_02_left', 6, 2, 'AU_01', spawnFromRight(20), fy(8), 'Bastion Watch Camp'),
+      rightExit('exit_AU_02_right', 22, 6, 2, 'AU_03', spawnFromLeft(), fy(8), "Oathkeeper's Nave"),
+    ],
+    pickups: [
+      {
+        id: 'pk_AU02_wax_seal',
+        kind: 'trinket',
+        trinketId: 'wax_seal',
+        x: cx(7),
+        y: py(2),
+        label: 'Wax Seal',
+      },
+      {
+        id: 'pk_AU02_oil_vial',
+        kind: 'oil_vial',
+        amount: 1,
+        x: cx(16),
+        y: py(3),
+        label: 'Keep Oil Vial Upgrade',
+      },
+      {
+        id: 'pk_AU02_spirit_16',
+        kind: 'spirit',
+        amount: 1,
+        x: cx(11),
+        y: py(5),
+        label: 'Lost Spirit #16',
+      },
+    ],
+    enemies: [
+      {
+        id: 'en_AU02_sentinel',
+        archetype: 'keep_sentinel',
+        x: cx(18),
+        y: fy(8),
+        patrolMinX: cx(17),
+        patrolMaxX: cx(20),
+      },
+      {
+        id: 'en_AU02_owl',
+        archetype: 'spire_owl',
+        x: cx(12),
+        y: fy(4),
+        patrolMinX: cx(7),
+        patrolMaxX: cx(17),
+      },
+    ],
+    props: [
+      { id: 'prop_AU02_lantern_1', kind: 'lantern', x: cx(3), y: fy(8) },
+      { id: 'prop_AU02_lantern_2', kind: 'lantern', x: cx(19), y: fy(8) },
+    ],
+    mapPos: { x: 52, y: 2, w: 2, h: 1 },
+    darknessLevel: 0.68,
+  },
+
+  {
+    id: 'AU_03',
+    retailRoomId: 'r_AU_03',
+    biomeId: 'AU',
+    name: "Withered Keep — Oathkeeper's Nave",
+    ...AU_03_grid,
+    spawnX: spawnFromLeft(),
+    spawnY: fy(8),
+    exits: [
+      leftExit('exit_AU_03_left', 6, 2, 'AU_02', spawnFromRight(22), fy(8), 'Crumbling Battlements'),
+      rightExit('exit_AU_03_right', 22, 6, 2, 'AU_05', Math.round(2.5 * T), fy(8), 'Sevenfold Reliquary'),
+      bottomExit('exit_AU_03_down', 10, 10, 2, 'AU_04', cx(4), fy(2), 'Keep Crypt Descent'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AU03_trinket_slot',
+        kind: 'trinket_slot',
+        amount: 2,
+        x: cx(6),
+        y: py(3),
+        label: 'Nave Trinket Slots',
+      },
+      {
+        id: 'pk_AU03_token',
+        kind: 'workshop_token',
+        amount: 1,
+        x: cx(15),
+        y: py(3),
+        label: 'Nave Workshop Token',
+      },
+      {
+        id: 'pk_AU03_sparks',
+        kind: 'sparks',
+        amount: 55,
+        x: cx(17),
+        y: py(8),
+        label: 'Keep Reliquary Sparks',
+      },
+    ],
+    enemies: [
+      {
+        id: 'en_AU03_sentinel',
+        archetype: 'keep_sentinel',
+        x: cx(14),
+        y: fy(8),
+        patrolMinX: cx(12),
+        patrolMaxX: cx(19),
+      },
+      {
+        id: 'en_AU03_doll',
+        archetype: 'porcelain_doll',
+        x: cx(16),
+        y: fy(8),
+        patrolMinX: cx(13),
+        patrolMaxX: cx(19),
+      },
+    ],
+    props: [
+      {
+        id: 'prop_AU03_deathmatch',
+        kind: 'deathmatch_totem',
+        x: cx(6),
+        y: fy(8),
+        text: 'Press E at the Oathkeeper’s Totem to enter the No-Hit Deathmatch Arena (100 Spark reward).',
+      },
+      { id: 'prop_AU03_lantern_1', kind: 'lantern', x: cx(4), y: fy(8) },
+      { id: 'prop_AU03_lantern_2', kind: 'lantern', x: cx(18), y: fy(8) },
+    ],
+    mapPos: { x: 54, y: 2, w: 2, h: 2 },
+    darknessLevel: 0.68,
+  },
+
+  {
+    id: 'AU_04',
+    retailRoomId: 'r_AU_04',
+    biomeId: 'AU',
+    name: 'Withered Keep — Keep Crypt Descent',
+    ...AU_04_grid,
+    spawnX: cx(4),
+    spawnY: fy(2),
+    exits: [
+      topExit('exit_AU_04_up', 4, 2, 'AU_03', cx(10), fy(8), "Oathkeeper's Nave"),
+      bottomExit('exit_AU_04_down', 12, 13, 2, 'AT_02', cx(10), fy(2), 'Barrow Crypt'),
+    ],
+    pickups: [
+      {
+        id: 'pk_AU04_cobalt_ribbon',
+        kind: 'trinket',
+        trinketId: 'cobalt_ribbon',
+        x: cx(16),
+        y: py(5),
+        label: 'Cobalt Ribbon',
+      },
+      {
+        id: 'pk_AU04_token',
+        kind: 'workshop_token',
+        amount: 1,
+        x: cx(7),
+        y: py(5),
+        label: 'Descent Workshop Token',
+      },
+      {
+        id: 'pk_AU04_sparks',
+        kind: 'sparks',
+        amount: 50,
+        x: cx(7),
+        y: py(10),
+        label: 'Crypt Stairs Sparks',
+      },
+    ],
+    enemies: [
+      {
+        id: 'en_AU04_sentinel',
+        archetype: 'keep_sentinel',
+        x: cx(8),
+        y: fy(10),
+        patrolMinX: cx(4),
+        patrolMaxX: cx(11),
+      },
+      {
+        id: 'en_AU04_ghoul',
+        archetype: 'crypt_ghoul',
+        x: cx(16),
+        y: fy(10),
+        patrolMinX: cx(14),
+        patrolMaxX: cx(18),
+      },
+    ],
+    props: [
+      { id: 'prop_AU04_lantern_1', kind: 'lantern', x: cx(7), y: fy(5) },
+      { id: 'prop_AU04_lantern_2', kind: 'lantern', x: cx(10), y: fy(10) },
+    ],
+    mapPos: { x: 54, y: 4, w: 2, h: 5 },
+    darknessLevel: 0.72,
+  },
+
+  // Boss #10: The Sevenfold Shrine (Golden Feather #7)
+  {
+    id: 'AU_05',
+    retailRoomId: 'r_AU_05_Boss',
+    biomeId: 'AU',
+    name: 'Withered Keep — Sevenfold Reliquary',
+    ...AU_05_grid,
+    spawnX: Math.round(2.5 * T),
+    spawnY: fy(8),
+    isBossArena: true,
+    bossId: 'sevenfold_shrine',
+    exits: [
+      leftExit('exit_AU_05_left', 6, 2, 'AU_03', spawnFromRight(22), fy(8), "Oathkeeper's Nave"),
+    ],
+    pickups: [
+      {
+        id: 'pk_AU05_golden_feather_7',
+        kind: 'golden_feather',
+        amount: 1,
+        x: cx(19),
+        y: py(8),
+        label: 'Golden Feather #7',
+      },
+      {
+        id: 'pk_AU05_token',
+        kind: 'workshop_token',
+        amount: 2,
+        x: cx(20),
+        y: py(8),
+        label: 'Shrine Workshop Tokens',
+      },
+    ],
+    enemies: [],
+    props: [
+      { id: 'prop_AU05_lantern_1', kind: 'lantern', x: cx(3), y: fy(8) },
+      { id: 'prop_AU05_lantern_2', kind: 'lantern', x: cx(10), y: fy(8) },
+      { id: 'prop_AU05_lantern_3', kind: 'lantern', x: cx(16), y: fy(8) },
+      { id: 'prop_AU05_lantern_4', kind: 'lantern', x: cx(19), y: fy(8) },
+      {
+        id: 'prop_AU05_boss_trigger',
+        kind: 'boss_trigger',
+        bossId: 'sevenfold_shrine',
+        x: cx(6),
+        y: fy(8),
+      },
+    ],
+    mapPos: { x: 56, y: 2, w: 3, h: 1 },
+    darknessLevel: 0.64,
+  },
+];

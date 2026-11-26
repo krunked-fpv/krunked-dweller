@@ -9,10 +9,10 @@ export const SHOP_ITEMS: readonly ShopItemDef[] = [
   {
     id: 'shop_trinket_slot',
     name: 'Stitched Trinket Pouch',
-    description: 'Adds +1 Trinket Slot capacity at every Save Tent bench.',
-    price: 50,
+    description: 'Adds +1 Trinket Slot capacity at every Save Tent bench (expandable to full 80-slot capacity).',
+    price: 45,
     kind: 'trinket_slot',
-    maxPurchases: 10,
+    maxPurchases: 36,
   },
   {
     id: 'shop_oil_vial',
@@ -172,6 +172,33 @@ export const TIME_TRIALS: readonly TimeTrialDef[] = [
     goalRoomId: 'AH_05',
     parSeconds: 50,
     goldSeconds: 32,
+  },
+  {
+    id: 'trial_bog_bubbles',
+    name: 'Bog Bubble Run',
+    biomeId: 'AB',
+    startRoomId: 'AB_01',
+    goalRoomId: 'AB_06',
+    parSeconds: 48,
+    goldSeconds: 30,
+  },
+  {
+    id: 'trial_amber_glide',
+    name: 'Amber Gale Glide',
+    biomeId: 'AK',
+    startRoomId: 'AK_01',
+    goalRoomId: 'AK_04',
+    parSeconds: 46,
+    goldSeconds: 28,
+  },
+  {
+    id: 'trial_spire_climb',
+    name: 'Spire Vertical Climb',
+    biomeId: 'AE',
+    startRoomId: 'AE_01',
+    goalRoomId: 'AE_04',
+    parSeconds: 55,
+    goldSeconds: 34,
   },
 ];
 
